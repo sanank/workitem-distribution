@@ -9,6 +9,7 @@
  *   workitem --new [title]
  *   workitem --init [project-root] [--name <name>]
  *   workitem --version
+ *   workitem --update [--check | --to <X.Y.Z> | --rollback] [--source <url>]
  *   workitem --project [name]
  *   workitem --commit <wi-id>
  *   workitem --rebase
@@ -213,6 +214,16 @@ function parseArgs(argv) {
       parsed.command = "version";
       if (args.includes("--list")) parsed.flags.list = true;
       if (args.includes("--current")) parsed.flags.current = true;
+    } else if (arg === "--update") {
+      parsed.command = "update";
+    } else if (arg === "--check") {
+      parsed.flags.check = true;
+    } else if (arg === "--to") {
+      if (i + 1 < args.length) parsed.flags.to = args[++i];
+    } else if (arg === "--rollback") {
+      parsed.flags.rollback = true;
+    } else if (arg === "--source") {
+      if (i + 1 < args.length) parsed.flags.source = args[++i];
     } else if (arg === "--project") {
       parsed.command = "project";
       if (i + 1 < args.length && !args[i + 1].startsWith("-")) {
@@ -327,32 +338,18 @@ function handleInit(flags) {
 }
 
 function handleVersion(flags) {
-  const { getCurrentVersion, VERSIONS, CURRENT_VERSION, SCHEMA_VERSION, isLatest, getLatestVersion } = require("./commands/version");
+  const { showVersion } = require("./commands/version");
+  showVersion(flags.current ? "current" : flags.list ? "list" : "full");
+}
 
-  if (flags.current) {
-    console.log(getCurrentVersion());
-  } else if (flags.list) {
-    console.log("Available versions:\n");
-    for (const v of VERSIONS) {
-      const marker = v.version === CURRENT_VERSION ? " <-- current" : "";
-      console.log(`  ${v.version}  (${v.date})${marker}`);
-      console.log(`    ${v.notes}\n`);
-    }
-  } else {
-    console.log(`Workitem Tool v${CURRENT_VERSION}`);
-    console.log(`Schema: v${SCHEMA_VERSION}`);
-    console.log();
-    if (!isLatest()) {
-      console.log(`Warning: You are on v${CURRENT_VERSION}. Latest is v${getLatestVersion()}.`);
-    } else {
-      console.log("You are on the latest version.");
-    }
-    console.log();
-    console.log("Available versions:");
-    for (const v of VERSIONS) {
-      const marker = v.version === CURRENT_VERSION ? " <--" : "";
-      console.log(`  ${v.version}${marker}  ${v.notes}`);
-    }
+function handleUpdate(flags) {
+  const { update, UpdateError } = require("./commands/update");
+  try {
+    update({ check: flags.check, to: flags.to, rollback: flags.rollback, source: flags.source });
+  } catch (e) {
+    if (!(e instanceof UpdateError)) throw e;
+    console.error(`Update: ${e.message}`);
+    process.exit(1);
   }
 }
 
@@ -737,7 +734,8 @@ function handleEnter() {
   console.log("Subcommands:");
   console.log("  --new [title]                   Plan a new workitem (enters planning mode)");
   console.log("  --init [--restrict <csv>] [--unrestrict <csv>] [--name <name>]  Setup/repair .workitems/, assign project id");
-  console.log("  --version                       Show tool version");
+  console.log("  --version                       Show tool version (and whether an update is published)");
+  console.log("  --update [--check | --to <v> | --rollback] [--source <url>]  Update the installed tool from the distribution repo");
   console.log("  --project [name]                Set active project (monorepo)");
   console.log("  --commit <id> [--message <m>]   Commit WI to .workitems/ git");
   console.log("  --rebase                        Sync project graph with codebase");
@@ -778,6 +776,10 @@ function main() {
   }
   if (parsed.command === "version") {
     return handleVersion(parsed.flags);
+  }
+  // update works on the installed skill, not on a project
+  if (parsed.command === "update") {
+    return handleUpdate(parsed.flags);
   }
   // Lint can work on direct file paths without wiRoot
   if (parsed.command === "lint" && parsed.positional.length > 0) {

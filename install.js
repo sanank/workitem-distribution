@@ -4,6 +4,7 @@
  *
  *   node install.js [--dry-run] [--source <url|local:path>] [--target <dir>]
  *   node install.js --restore            put the previous install back
+ *   node install.js --uninstall          remove the installed skill and the previous install
  *
  * Installs the files listed in bundle.json (and nothing else — never .git/ or the
  * distribution README) into ~/.claude/skills/workitem/:
@@ -26,12 +27,20 @@ const crypto = require("crypto");
 const { execFileSync } = require("child_process");
 
 const BUSY = new Set(["EBUSY", "EPERM", "EACCES", "ENOTEMPTY"]);
+const MIN_NODE = 18;
+
+/** The tool needs Node 18+; say so before anything is touched. */
+function checkNode(version = process.versions.node) {
+  const major = parseInt(String(version).split(".")[0], 10);
+  if (!(major >= MIN_NODE)) throw new Error(`Node.js ${MIN_NODE} or newer is needed (found v${version}). Install it from https://nodejs.org/ and run the installer again.`);
+}
 
 function parseArgs(argv) {
-  const a = { dryRun: false, restore: false, source: null, target: null };
+  const a = { dryRun: false, restore: false, uninstall: false, source: null, target: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--dry-run") a.dryRun = true;
     else if (argv[i] === "--restore") a.restore = true;
+    else if (argv[i] === "--uninstall") a.uninstall = true;
     else if (argv[i] === "--source") a.source = argv[++i];
     else if (argv[i] === "--target") a.target = argv[++i];
     else if (argv[i] === "--help" || argv[i] === "-h") a.help = true;
@@ -254,8 +263,35 @@ async function restore(opts) {
   console.log(`Restored. The version it replaced is now in ${previous} (run --restore again to switch back).`);
 }
 
+/**
+ * Remove the installed skill and the previous install. Never touches the rest of
+ * ~/.workitem/ (project registry, planning sessions) or any project's .workitems/.
+ */
+async function uninstall(opts) {
+  const target = path.resolve(opts.target || defaultTarget());
+  const state = stateDir();
+  const previous = path.join(state, "previous-install");
+  const current = readJson(path.join(target, "release.json"));
+  const gone = [target, previous, path.join(state, "install-staging"), path.join(state, "restore-staging")].filter((p) => fs.existsSync(p));
+  console.log(`Uninstalling Workitem${current ? ` v${current.version}` : ""}`);
+  if (!gone.length) return console.log(`Nothing to remove: ${target} does not exist.`);
+  for (const p of gone) console.log(`  remove  ${p}`);
+  console.log(`  keep    ${state} (project registry, planning sessions) and every project's .workitems/`);
+  if (opts.dryRun) return console.log("\n[dry run] Nothing was removed.");
+  const cc = connectControl(target);
+  if (cc) await cc.stopServing(path.join(target, "scripts"), { log: (m) => console.log(`  ${m}`) });
+  for (const p of gone) rmrf(p);
+  console.log("\nUninstalled. Open a new Claude Code session; /workitem is no longer available.");
+}
+
 if (require.main === module) {
   let opts;
+  try {
+    checkNode();
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
   try {
     opts = parseArgs(process.argv.slice(2));
   } catch (e) {
@@ -267,10 +303,10 @@ if (require.main === module) {
     console.log(header.split("\n").slice(2).map((l) => l.replace(/^ \* ?/, "")).join("\n"));
     process.exit(0);
   }
-  (opts.restore ? restore(opts) : install(opts)).catch((e) => {
-    console.error(`\nInstall failed: ${e.message}`);
+  (opts.uninstall ? uninstall(opts) : opts.restore ? restore(opts) : install(opts)).catch((e) => {
+    console.error(`\n${opts.uninstall ? "Uninstall" : opts.restore ? "Restore" : "Install"} failed: ${e.message}`);
     process.exit(1);
   });
 }
 
-module.exports = { install, restore, swap, parseArgs };
+module.exports = { install, restore, uninstall, swap, parseArgs, checkNode };

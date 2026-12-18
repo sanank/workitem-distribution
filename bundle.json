@@ -1,18 +1,18 @@
 {
   "name": "workitem",
-  "version": "1.5.0",
-  "commit": "9cff3d9da45777c6b0897e4fd857da6dc080a1ac",
-  "builtAt": "2026-12-18T07:00:34.700Z",
-  "date": "2026-11-19",
-  "notes": "Tool distribution: npm run build makes a checked, versioned bundle (manifest, require/public-content/version checks, sha256 per file); install.js installs it on macOS and Windows (staging + swap, previous version kept, --restore, --dry-run, connect restarted); releases publish to the public workitem-distribution repo (vX.Y.Z + latest tags, README with every release), automatically when a version bump is merged to main; CI on Windows, macOS and Ubuntu",
+  "version": "1.6.0",
+  "commit": "a219535cb41aefd0bdbb25598bb03ebc1e7ee4a4",
+  "builtAt": "2026-12-18T15:12:50.656Z",
+  "date": "2026-12-18",
+  "notes": "Updates: /workitem --update installs the newest published version (--check shows what is new, --to <version> pins or downgrades, --rollback goes back one version), verified by version and sha256 before the bundle's own installer runs; --version shows where the install came from and when an update is available (checked at most once a day, offline-safe); install.js checks for Node 18+ first and can --uninstall",
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "05d44277ba76faeab1a8b9064317404043ae618df35ff86791c556e5a2a7765c"
+      "sha256": "7568b54c13edc398df239dbfd2d50494588c79f17428777e4963d0eea96e8dd4"
     },
     {
       "path": "scripts/cli.js",
-      "sha256": "39f63561981925b41934485a0b7bdb189444115044bfc3d4ca4730ba301e2962"
+      "sha256": "c2730a012d4fca650aab9f94d67e07f729d07de4d1d27c2217cb2da47d387dba"
     },
     {
       "path": "scripts/commands/commit.js",
@@ -59,8 +59,12 @@
       "sha256": "48e78550ad7cc2aad7f23567d6b9df0d62018314b8b5ad68dcd8869fde6815b0"
     },
     {
+      "path": "scripts/commands/update.js",
+      "sha256": "d46be1c210a15968b0443375bbf0c65327329fd623c6de3a81e809ecd4b86e89"
+    },
+    {
       "path": "scripts/commands/version.js",
-      "sha256": "a8ba179898359d3049abd47ca947d6f24206a46ce3731362067fcaa8aaa3b980"
+      "sha256": "12ed5432b93446d18d9ec10a02b706e5fdbe7a382862ee65f9c3a3e588ec5722"
     },
     {
       "path": "scripts/connect/client/app.js",
@@ -260,7 +264,7 @@
     },
     {
       "path": "scripts/skill/workitem.md",
-      "sha256": "70648fbf97d180b770c7f4fa911c0c0ac0814c5b63bfe3651f89fdc9fd9a8ba0"
+      "sha256": "94d68b120ee8845579b49bae25f4db9ebeb46a5d19e73d50a9bd14cf72b45ab1"
     },
     {
       "path": "scripts/templates/v1.0.0/example.md",
@@ -300,11 +304,11 @@
     },
     {
       "path": "install.js",
-      "sha256": "5eb33e5cb9791356ecb0f161031b9ee67f80a167c6703e587026e2de53669966"
+      "sha256": "2373b4dff8097585ca87bb7c5b6a2658dab767698af2505e22157b232a1f858f"
     },
     {
       "path": "scripts/install.js",
-      "sha256": "5eb33e5cb9791356ecb0f161031b9ee67f80a167c6703e587026e2de53669966"
+      "sha256": "2373b4dff8097585ca87bb7c5b6a2658dab767698af2505e22157b232a1f858f"
     }
   ]
 }

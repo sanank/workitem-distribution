@@ -1,8 +1,9 @@
 /**
  * /workitem --version Handler v1.0.0
  *
- * Shows current tool version, lists available versions,
- * warns if not on latest.
+ * Shows the tool version, where the install came from (release.json) and whether a
+ * newer version is published (commands/update.js, cached for 24 hours), then lists
+ * the versions this install knows.
  *
  * Usage:
  *   node version.js [--current | --list]
@@ -59,12 +60,18 @@ const VERSIONS = [
   {
     version: "1.5.0",
     date: "2026-11-19",
-    status: "current",
+    status: "previous",
     notes: "Tool distribution: npm run build makes a checked, versioned bundle (manifest, require/public-content/version checks, sha256 per file); install.js installs it on macOS and Windows (staging + swap, previous version kept, --restore, --dry-run, connect restarted); releases publish to the public workitem-distribution repo (vX.Y.Z + latest tags, README with every release), automatically when a version bump is merged to main; CI on Windows, macOS and Ubuntu",
+  },
+  {
+    version: "1.6.0",
+    date: "2026-12-18",
+    status: "current",
+    notes: "Updates: /workitem --update installs the newest published version (--check shows what is new, --to <version> pins or downgrades, --rollback goes back one version), verified by version and sha256 before the bundle's own installer runs; --version shows where the install came from and when an update is available (checked at most once a day, offline-safe); install.js checks for Node 18+ first and can --uninstall",
   },
 ];
 
-const CURRENT_VERSION = "1.5.0";
+const CURRENT_VERSION = "1.6.0";
 
 // WI file schema version — separate from the tool version. WI files did not
 // change format in 1.1.0, so lint/templates/schemas stay at v1.0.0.
@@ -78,8 +85,32 @@ function getLatestVersion() {
   return VERSIONS[VERSIONS.length - 1].version;
 }
 
+/** True when this version is the newest in its own list (a newer published one is only known to --update). */
 function isLatest() {
   return CURRENT_VERSION === getLatestVersion();
+}
+
+/** The "Installed: …" and update lines: release.json of the running install + the cached update check. */
+function installLines({ check = true } = {}) {
+  const { runningRelease, availableUpdate, compareVersions } = require("./update");
+  const release = runningRelease();
+  const lines = [];
+  if (!release) {
+    lines.push("Installed: running from the source repo (no release.json)");
+    return lines;
+  }
+  const when = release.installedAt ? ` on ${String(release.installedAt).slice(0, 10)}` : "";
+  lines.push(`Installed: v${release.version}${release.source ? ` from ${release.source}` : ""}${when}`);
+  if (!check) return lines;
+  if (!release.source || String(release.source).startsWith("local:")) {
+    lines.push("Updates:   installed from the source repo — use npm run release there");
+    return lines;
+  }
+  const avail = availableUpdate();
+  if (!avail) lines.push("Updates:   could not check (offline?) — run /workitem --update --check");
+  else if (compareVersions(avail.newest, CURRENT_VERSION) > 0) lines.push(`v${avail.newest} available — run /workitem --update`);
+  else lines.push("You are on the latest version.");
+  return lines;
 }
 
 function showVersion(mode) {
@@ -103,13 +134,7 @@ function showVersion(mode) {
       console.log(`Schema: v${SCHEMA_VERSION}`);
       console.log();
 
-      if (!isLatest()) {
-        const latest = getLatestVersion();
-        console.log(`Warning: You are on v${CURRENT_VERSION}. Latest is v${latest}.`);
-        console.log("Consider upgrading for the latest features and fixes.");
-      } else {
-        console.log("You are on the latest version.");
-      }
+      for (const line of installLines()) console.log(line);
 
       console.log();
       console.log("Available versions:");
@@ -135,4 +160,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { getCurrentVersion, getLatestVersion, isLatest, VERSIONS, CURRENT_VERSION, SCHEMA_VERSION };
+module.exports = { getCurrentVersion, getLatestVersion, isLatest, showVersion, installLines, VERSIONS, CURRENT_VERSION, SCHEMA_VERSION };

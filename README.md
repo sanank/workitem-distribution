@@ -2,23 +2,24 @@
 
 A Claude Code skill (`/workitem`) for planning, tracking and implementing features, tasks and bugs with guardrails. This repo holds the released versions only; each version is one commit, tagged `vX.Y.Z`, and the tag `latest` points at the newest.
 
-**Latest: v1.5.0** (2026-11-19)
+**Latest: v1.6.0** (2026-12-18)
 
 ## Install
 
-Needs [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/) 18 or newer. The same commands work in a macOS/Linux terminal and in Windows PowerShell:
+Needs [Claude Code](https://claude.com/claude-code), [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/) 18 or newer (the installer checks the Node version first). The same commands work in a macOS/Linux terminal and in Windows PowerShell:
 
 ```
 git clone --depth 1 --branch latest https://github.com/sanank/workitem-distribution.git workitem-install
 node workitem-install/install.js
 ```
 
-The installer puts the skill in `~/.claude/skills/workitem/` and keeps the version it replaces in `~/.workitem/previous-install/`. Open a new Claude Code session and run `/workitem --version`. Then, in a project: `/workitem --init`.
+The installer puts the skill in `~/.claude/skills/workitem/` and keeps the version it replaces in `~/.workitem/previous-install/`. The `workitem-install` folder can be deleted afterwards. Open a new Claude Code session and run `/workitem --version`. Then, in a project: `/workitem --init`.
 
-- **A specific version:** use its tag, e.g. `--branch v1.5.0`.
+- **A specific version:** use its tag, e.g. `--branch v1.6.0`.
 - **See what would change first:** `node workitem-install/install.js --dry-run`
 - **Go back one version:** `node ~/.claude/skills/workitem/scripts/install.js --restore`
-- **Upgrade:** delete the `workitem-install` folder and run the two commands again.
+- **Upgrade:** in Claude Code, `/workitem --update` (`--update --check` shows what is new first). Or delete the `workitem-install` folder and run the two commands again.
+- **Uninstall:** `node ~/.claude/skills/workitem/scripts/install.js --uninstall` removes the skill and the previous install; your projects' `.workitems/` and `~/.workitem/` (project registry) stay.
 
 The installed `~/.claude/skills/workitem/release.json` records the version, the commit it was built from and where it was installed from.
 
@@ -26,7 +27,8 @@ The installed `~/.claude/skills/workitem/release.json` records the version, the 
 
 | Version | Date | Notes |
 | --- | --- | --- |
-| **v1.5.0** (latest) | 2026-11-19 | Tool distribution: npm run build makes a checked, versioned bundle (manifest, require/public-content/version checks, sha256 per file); install.js installs it on macOS and Windows (staging + swap, previous version kept, --restore, --dry-run, connect restarted); releases publish to the public workitem-distribution repo (vX.Y.Z + latest tags, README with every release), automatically when a version bump is merged to main; CI on Windows, macOS and Ubuntu |
+| **v1.6.0** (latest) | 2026-12-18 | Updates: /workitem --update installs the newest published version (--check shows what is new, --to <version> pins or downgrades, --rollback goes back one version), verified by version and sha256 before the bundle's own installer runs; --version shows where the install came from and when an update is available (checked at most once a day, offline-safe); install.js checks for Node 18+ first and can --uninstall |
+| v1.5.0 | 2026-11-19 | Tool distribution: npm run build makes a checked, versioned bundle (manifest, require/public-content/version checks, sha256 per file); install.js installs it on macOS and Windows (staging + swap, previous version kept, --restore, --dry-run, connect restarted); releases publish to the public workitem-distribution repo (vX.Y.Z + latest tags, README with every release), automatically when a version bump is merged to main; CI on Windows, macOS and Ubuntu |
 | v1.4.0 (not in this repo) | 2026-11-19 | Chapter 0 foundations: test suite + CI (Windows, Ubuntu) and a release test gate; guard hook enforcing no project edits without an active WI (--work, --unguard) and read-only project git; the spec is the single source of truth (Commands reference, thin SKILL.md); dead exchange code removed |
 | v1.3.2 (not in this repo) | 2026-11-17 | Label cleanup: "Workitem Connect" title, Connect badge in the footer, "All Projects" in the project switcher |
 | v1.3.1 (not in this repo) | 2026-11-17 | Workitem brand (logo, favicons, Brand theme), no console windows on save, out-of-date server warning + restart on release |

@@ -11,7 +11,8 @@ This table is the command reference: `SKILL.md` routes to these sections, and th
 | Command | What it does | Details |
 | --- | --- | --- |
 | `--init [<project-root>] [--restrict <csv>] [--unrestrict <csv>] [--name <name>]` | Set up `.workitems/` (repair mode if it exists): files, project id, registry, permissions, guard hook. Monorepo `--name`: `<project>=<name>[,…]` | [Init Flow](#init-flow) |
-| `--version [--list \| --current]` | Tool and schema version; `--list` all versions | [Version Management](#version-management) |
+| `--version [--list \| --current]` | Tool and schema version, the install's source, and whether a newer version is published; `--list` all versions | [Version Management](#version-management) |
+| `--update [--check \| --to <X.Y.Z> \| --rollback] [--source <url>]` | Update the installed tool from the distribution repo; `--check` changes nothing. Needs no `.workitems/` | [Update](#update) |
 | _(no arguments)_ | Show command help and suggest `--new`. Never enters planning | — |
 | `--new [title]` | Plan a new WI (title = words up to the next flag) | [New Workitem](#new-workitem) |
 | `WI#NNN` or `NNN` — the **only** argument | Resume that WI. The `#` is required: `WI006` is free text | [Resume Workitem](#resume-workitem) |
@@ -766,14 +767,39 @@ Manages development tools for the project. Tools are installed system-wide and l
 
 `/workitem --version [--list | --current]`
 
-- Show the current tool and schema version, warn if not on the latest version, and list the versions with their notes.
-- `--list`: versions with dates and notes. `--current`: the version number only.
+- Show the tool and schema version, where the install came from (`release.json`: version, source, install date) and either "vX.Y.Z available — run /workitem --update" or "You are on the latest version", then list the versions with their notes.
+- The newest published version comes from `~/.workitem/update-check.json`, refreshed when older than 24 hours with a short timeout; offline it falls back to the cache silently. A `local:` install (from `npm run release`) does not check.
+- `--list`: versions with dates and notes. `--current`: the version number only (never checks the network).
+
+### Update
+
+`/workitem --update [--check | --to <X.Y.Z> | --rollback] [--source <url>]` — works without `.workitems/`.
+
+**Agent:** run `--update --check` first and show the result; install only after the user says yes (an install replaces `~/.claude/skills/workitem/`). After an install or rollback, tell the user to start a new Claude Code session.
+
+| Form | What it does |
+| --- | --- |
+| `--update` | Install the newest published version |
+| `--update --check` | Installed vs newest version and the notes of every version in between; changes nothing |
+| `--update --to <X.Y.Z>` | Install that version; a downgrade is allowed and said so |
+| `--update --rollback` | Put `~/.workitem/previous-install/` back (runs the installed `scripts/install.js --restore`) |
+| `--source <url>` | Update from `<url>`; switches a `local:` install to the distribution repo |
+
+1. **Source:** `source` in the installed `release.json`. A `local:` source, or running from the source repo, is refused unless `--source` is given.
+2. **Newest:** `git ls-remote --tags <source>`; the highest `vX.Y.Z` wins, not the `latest` tag (an old clone can hold a stale one). If `latest` points elsewhere, the output says so. Offline, refused access and no tags give a clear message. Git never prompts for credentials (`GIT_TERMINAL_PROMPT=0`).
+3. **Fetch and verify:** `git clone --depth 1 --branch vX.Y.Z` into a new temp folder; `bundle.json` must name the same version and every file must match its sha256, otherwise nothing is installed.
+4. **Install:** the fetched bundle's own `install.js --source <source>` (staging, swap, previous install kept, connect restarted), so installer fixes ship with the version that needs them. The temp folder is removed in every case.
+5. **Report:** old → new version and the notes in between.
+
+Only `~/.claude/skills/workitem/` and `~/.workitem/` (staging, previous install, update check) are written — never a project or its `.workitems/`.
+
+**Uninstall:** `node ~/.claude/skills/workitem/scripts/install.js --uninstall` stops a connect server running from the install and removes the skill and `~/.workitem/previous-install/`; it keeps the rest of `~/.workitem/` (project registry, planning sessions) and every project's `.workitems/`.
 
 ### Distribution
 
 The tool reaches other machines through the public `workitem-distribution` git repo. Each version there is one commit tagged `vX.Y.Z`; the tag `latest` moves to the newest. Its README lists every release and the install commands.
 
-**Install or upgrade (any machine, macOS or Windows; needs git and Node 18+):**
+**Install (any machine, macOS or Windows; needs Claude Code, git and Node 18+ — the installer checks the Node version first):**
 
 ```
 git clone --depth 1 --branch latest https://github.com/sanank/workitem-distribution.git workitem-install
@@ -782,7 +808,8 @@ node workitem-install/install.js            # --dry-run lists the changes first
 
 - A specific version: `--branch vX.Y.Z`.
 - The installer installs only the files listed in `bundle.json`, after checking each one's sha256. It stages them in `~/.workitem/install-staging/` and swaps them into `~/.claude/skills/workitem/`. The version it replaces goes to `~/.workitem/previous-install/` (one version back; never inside `~/.claude/skills/`, where Claude Code would load a second skill). On Windows it retries a busy folder, then copies over it.
-- Go back one version: `node ~/.claude/skills/workitem/scripts/install.js --restore`.
+- Upgrade: `/workitem --update` (see [Update](#update)), or clone again and run the installer.
+- Go back one version: `/workitem --update --rollback`, or `node ~/.claude/skills/workitem/scripts/install.js --restore`.
 - A connect server running from the installed skill is stopped before the swap and started again from the new files.
 - `~/.claude/skills/workitem/release.json` records the install: `{ version, commit, builtAt, installedAt, source }`. `source` is the distribution repo URL, or `local:<repo path>` for a maintainer install.
 

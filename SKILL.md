@@ -1,7 +1,7 @@
 ---
 name: workitem
 description: "Understand, plan, track, and implement features/tasks/bugs with structured guardrails"
-argument-hint: "[--new [title] | WI#NNN | --work [WI#NNN] [--done] | --status [id|group] [--refresh] | --commit <id> [--message <msg>] | --lint [id] [--fix] | --group <WI#NNN> <name> | --revise | --rebase | --doc [name] [--kind <k>] | --doc --group <name> [slug...] | --doc --revise [selector...] | --doc --diff <slug> | --connect [--port <n>] [--list] [--stop] | --plan [<session>] [--confirm|--discard] | --init [--restrict <csv>] [--unrestrict <csv>] [--name <name>] | --project <name> | --feedback [--wi <id>] | --summary | --tools | --version | --test [id]]"
+argument-hint: "[--new [title] | WI#NNN | --work [WI#NNN] [--done] | --status [id|group] [--refresh] | --commit <id> [--message <msg>] | --lint [id] [--fix] | --group <WI#NNN> <name> | --revise | --rebase | --doc [name] [--kind <k>] | --doc --group <name> [slug...] | --doc --revise [selector...] | --doc --diff <slug> | --connect [--port <n>] [--list] [--stop] | --plan [<session>] [--confirm|--discard] | --init [--restrict <csv>] [--unrestrict <csv>] [--name <name>] | --project <name> | --feedback [--wi <id>] | --summary | --tools | --version | --update [--check | --to <v> | --rollback] | --test [id]]"
 allowed-tools:
   # Tool scripts
   - Bash(node *)
@@ -69,6 +69,7 @@ Parse `$ARGUMENTS` and route by the **first** argument:
 | `--summary` | § Project Summary |
 | `--tools …` | § Tools Manager |
 | `--version [--list \| --current]` | § Version Management |
+| `--update [--check \| --to <v> \| --rollback]` | § Update — run `--update --check` first and ask before installing (it changes `~/.claude/skills/`) |
 | `--test [id]` | § Test Workitem |
 
 Exact flags for every command: § Commands.
@@ -83,7 +84,7 @@ Run commands as `node "$TOOL_DIR/cli.js" <args>`. A WI file can be linted direct
 
 ## Must Follow (every invocation)
 
-1. **Initialised?** Except for `--init` and `--version`: if `.workitems/meta.json` is missing in the project root (or `.workitems/<project>/meta.json` in a monorepo), ask "This project is not initialized for workitem tracking. Would you like to initialize now?" — yes → `--init`; no → stop. Details: § Init Flow.
+1. **Initialised?** Except for `--init`, `--version` and `--update`: if `.workitems/meta.json` is missing in the project root (or `.workitems/<project>/meta.json` in a monorepo), ask "This project is not initialized for workitem tracking. Would you like to initialize now?" — yes → `--init`; no → stop. Details: § Init Flow.
 2. **Guardrails** (full text: § Guardrails):
    1. Session cleanup — check the session relates to this work; offer clear/compact if not.
    2. Git state — before implementation the project tree must be clean; otherwise STRICTLY ask the user to commit.
