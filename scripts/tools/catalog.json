@@ -1,0 +1,467 @@
+{
+  "$schema": "Workitem Tools Catalog v1.0.0",
+  "description": "Master catalog of tools known to the workitem system. Each tool defines how to detect, install, and invoke it.",
+
+  "tools": {
+    "playwright": {
+      "name": "Playwright",
+      "category": "browser",
+      "description": "Browser automation for testing and viewport checks",
+      "applicableTo": ["client", "feature"],
+      "detect": {
+        "npm": "@playwright/test",
+        "binary": "npx playwright",
+        "global": "playwright"
+      },
+      "install": {
+        "method": "npm",
+        "package": "@playwright/test",
+        "postInstall": "npx playwright install chromium"
+      },
+      "invoke": {
+        "test": "npx playwright test",
+        "open": "npx playwright open",
+        "codegen": "npx playwright codegen"
+      }
+    },
+
+    "puppeteer": {
+      "name": "Puppeteer",
+      "category": "browser",
+      "description": "Headless Chrome automation for screenshots, PDF, scraping",
+      "applicableTo": ["client", "feature"],
+      "detect": {
+        "npm": "puppeteer",
+        "binary": "node -e \"require('puppeteer')\""
+      },
+      "install": {
+        "method": "npm",
+        "package": "puppeteer"
+      },
+      "invoke": {
+        "run": "node"
+      }
+    },
+
+    "cypress": {
+      "name": "Cypress",
+      "category": "browser",
+      "description": "E2E testing framework with visual test runner",
+      "applicableTo": ["client", "feature"],
+      "detect": {
+        "npm": "cypress",
+        "binary": "npx cypress"
+      },
+      "install": {
+        "method": "npm",
+        "package": "cypress"
+      },
+      "invoke": {
+        "open": "npx cypress open",
+        "run": "npx cypress run"
+      }
+    },
+
+    "selenium-webdriver": {
+      "name": "Selenium WebDriver",
+      "category": "browser",
+      "description": "Cross-browser automation for legacy and multi-browser testing",
+      "applicableTo": ["client", "feature"],
+      "detect": {
+        "npm": "selenium-webdriver",
+        "binary": "selenium"
+      },
+      "install": {
+        "method": "npm",
+        "package": "selenium-webdriver"
+      },
+      "invoke": {
+        "run": "node"
+      }
+    },
+
+    "jest": {
+      "name": "Jest",
+      "category": "unit-testing",
+      "description": "JavaScript unit testing framework",
+      "applicableTo": ["client", "service", "api"],
+      "detect": {
+        "npm": "jest",
+        "binary": "npx jest"
+      },
+      "install": {
+        "method": "npm",
+        "package": "jest",
+        "devDependency": true
+      },
+      "invoke": {
+        "test": "npx jest",
+        "watch": "npx jest --watch",
+        "coverage": "npx jest --coverage"
+      }
+    },
+
+    "vitest": {
+      "name": "Vitest",
+      "category": "unit-testing",
+      "description": "Fast Vite-native unit testing framework",
+      "applicableTo": ["client", "service", "api"],
+      "detect": {
+        "npm": "vitest",
+        "binary": "npx vitest"
+      },
+      "install": {
+        "method": "npm",
+        "package": "vitest",
+        "devDependency": true
+      },
+      "invoke": {
+        "test": "npx vitest run",
+        "watch": "npx vitest",
+        "coverage": "npx vitest --coverage"
+      }
+    },
+
+    "mocha": {
+      "name": "Mocha",
+      "category": "unit-testing",
+      "description": "Flexible JavaScript test framework",
+      "applicableTo": ["client", "service", "api"],
+      "detect": {
+        "npm": "mocha",
+        "binary": "npx mocha"
+      },
+      "install": {
+        "method": "npm",
+        "package": "mocha",
+        "devDependency": true
+      },
+      "invoke": {
+        "test": "npx mocha"
+      }
+    },
+
+    "pytest": {
+      "name": "pytest",
+      "category": "unit-testing",
+      "description": "Python testing framework",
+      "applicableTo": ["service", "api"],
+      "detect": {
+        "pip": "pytest",
+        "binary": "pytest"
+      },
+      "install": {
+        "method": "pip",
+        "package": "pytest"
+      },
+      "invoke": {
+        "test": "pytest",
+        "verbose": "pytest -v",
+        "coverage": "pytest --cov"
+      }
+    },
+
+    "supertest": {
+      "name": "Supertest",
+      "category": "api-testing",
+      "description": "HTTP assertion library for testing Node.js APIs",
+      "applicableTo": ["service", "api"],
+      "detect": {
+        "npm": "supertest"
+      },
+      "install": {
+        "method": "npm",
+        "package": "supertest",
+        "devDependency": true
+      },
+      "invoke": {
+        "run": "used programmatically with test framework"
+      }
+    },
+
+    "httpyac": {
+      "name": "httpYac",
+      "category": "api-testing",
+      "description": "HTTP/REST client for .http files — test APIs inline",
+      "applicableTo": ["service", "api"],
+      "detect": {
+        "npm": "httpyac",
+        "binary": "npx httpyac"
+      },
+      "install": {
+        "method": "npm",
+        "package": "httpyac"
+      },
+      "invoke": {
+        "run": "npx httpyac",
+        "send": "npx httpyac send"
+      }
+    },
+
+    "bruno": {
+      "name": "Bruno",
+      "category": "api-testing",
+      "description": "Open-source API client with Git-friendly collections",
+      "applicableTo": ["service", "api"],
+      "detect": {
+        "npm": "@usebruno/cli",
+        "binary": "bru"
+      },
+      "install": {
+        "method": "npm",
+        "package": "@usebruno/cli"
+      },
+      "invoke": {
+        "run": "npx bru run"
+      }
+    },
+
+    "postman-newman": {
+      "name": "Newman (Postman CLI)",
+      "category": "api-testing",
+      "description": "Run Postman collections from CLI",
+      "applicableTo": ["service", "api"],
+      "detect": {
+        "npm": "newman",
+        "binary": "npx newman"
+      },
+      "install": {
+        "method": "npm",
+        "package": "newman"
+      },
+      "invoke": {
+        "run": "npx newman run"
+      }
+    },
+
+    "k6": {
+      "name": "k6",
+      "category": "load-testing",
+      "description": "Modern load testing tool using JavaScript",
+      "applicableTo": ["service", "api"],
+      "detect": {
+        "binary": "k6"
+      },
+      "install": {
+        "method": "binary",
+        "instructions": "Download from https://k6.io/docs/getting-started/installation/ or brew install k6"
+      },
+      "invoke": {
+        "run": "k6 run",
+        "cloud": "k6 cloud"
+      }
+    },
+
+    "artillery": {
+      "name": "Artillery",
+      "category": "load-testing",
+      "description": "Load and performance testing toolkit",
+      "applicableTo": ["service", "api"],
+      "detect": {
+        "npm": "artillery",
+        "binary": "npx artillery"
+      },
+      "install": {
+        "method": "npm",
+        "package": "artillery"
+      },
+      "invoke": {
+        "run": "npx artillery run",
+        "quick": "npx artillery quick"
+      }
+    },
+
+    "eslint": {
+      "name": "ESLint",
+      "category": "linting",
+      "description": "JavaScript/TypeScript linter",
+      "applicableTo": ["client", "service", "api"],
+      "detect": {
+        "npm": "eslint",
+        "binary": "npx eslint"
+      },
+      "install": {
+        "method": "npm",
+        "package": "eslint",
+        "devDependency": true
+      },
+      "invoke": {
+        "lint": "npx eslint .",
+        "fix": "npx eslint . --fix"
+      }
+    },
+
+    "prettier": {
+      "name": "Prettier",
+      "category": "linting",
+      "description": "Code formatter",
+      "applicableTo": ["client", "service", "api"],
+      "detect": {
+        "npm": "prettier",
+        "binary": "npx prettier"
+      },
+      "install": {
+        "method": "npm",
+        "package": "prettier",
+        "devDependency": true
+      },
+      "invoke": {
+        "format": "npx prettier --write .",
+        "check": "npx prettier --check ."
+      }
+    },
+
+    "storybook": {
+      "name": "Storybook",
+      "category": "ui-development",
+      "description": "UI component development and documentation",
+      "applicableTo": ["client"],
+      "detect": {
+        "npm": "@storybook/react",
+        "binary": "npx storybook"
+      },
+      "install": {
+        "method": "npm",
+        "package": "storybook",
+        "postInstall": "npx storybook init"
+      },
+      "invoke": {
+        "dev": "npx storybook dev",
+        "build": "npx storybook build"
+      }
+    },
+
+    "chromatic": {
+      "name": "Chromatic",
+      "category": "ui-development",
+      "description": "Visual regression testing for Storybook",
+      "applicableTo": ["client"],
+      "detect": {
+        "npm": "chromatic"
+      },
+      "install": {
+        "method": "npm",
+        "package": "chromatic",
+        "devDependency": true
+      },
+      "invoke": {
+        "run": "npx chromatic"
+      }
+    },
+
+    "lighthouse": {
+      "name": "Lighthouse CI",
+      "category": "performance",
+      "description": "Performance, accessibility, SEO auditing",
+      "applicableTo": ["client"],
+      "detect": {
+        "npm": "@lhci/cli",
+        "binary": "lhci"
+      },
+      "install": {
+        "method": "npm",
+        "package": "@lhci/cli"
+      },
+      "invoke": {
+        "run": "npx lhci autorun",
+        "collect": "npx lhci collect"
+      }
+    },
+
+    "prisma-studio": {
+      "name": "Prisma Studio",
+      "category": "database",
+      "description": "Visual database browser for Prisma projects",
+      "applicableTo": ["service", "api"],
+      "detect": {
+        "npm": "prisma"
+      },
+      "install": {
+        "method": "npm",
+        "package": "prisma",
+        "devDependency": true
+      },
+      "invoke": {
+        "open": "npx prisma studio",
+        "migrate": "npx prisma migrate dev",
+        "generate": "npx prisma generate"
+      }
+    },
+
+    "drizzle-studio": {
+      "name": "Drizzle Studio",
+      "category": "database",
+      "description": "Visual database browser for Drizzle ORM",
+      "applicableTo": ["service", "api"],
+      "detect": {
+        "npm": "drizzle-kit"
+      },
+      "install": {
+        "method": "npm",
+        "package": "drizzle-kit",
+        "devDependency": true
+      },
+      "invoke": {
+        "open": "npx drizzle-kit studio",
+        "migrate": "npx drizzle-kit migrate"
+      }
+    },
+
+    "docker-compose": {
+      "name": "Docker Compose",
+      "category": "infrastructure",
+      "description": "Multi-container orchestration for local dev",
+      "applicableTo": ["service", "api", "client"],
+      "detect": {
+        "binary": "docker compose"
+      },
+      "install": {
+        "method": "binary",
+        "instructions": "Install Docker Desktop from https://www.docker.com/products/docker-desktop/"
+      },
+      "invoke": {
+        "up": "docker compose up -d",
+        "down": "docker compose down",
+        "logs": "docker compose logs -f"
+      }
+    },
+
+    "tsx": {
+      "name": "tsx",
+      "category": "dev-runtime",
+      "description": "TypeScript execute — run .ts files directly",
+      "applicableTo": ["service", "api", "client"],
+      "detect": {
+        "npm": "tsx",
+        "binary": "npx tsx"
+      },
+      "install": {
+        "method": "npm",
+        "package": "tsx",
+        "devDependency": true
+      },
+      "invoke": {
+        "run": "npx tsx"
+      }
+    },
+
+    "nodemon": {
+      "name": "Nodemon",
+      "category": "dev-runtime",
+      "description": "Auto-restart Node.js on file changes",
+      "applicableTo": ["service", "api"],
+      "detect": {
+        "npm": "nodemon",
+        "binary": "npx nodemon"
+      },
+      "install": {
+        "method": "npm",
+        "package": "nodemon",
+        "devDependency": true
+      },
+      "invoke": {
+        "run": "npx nodemon"
+      }
+    }
+  }
+}

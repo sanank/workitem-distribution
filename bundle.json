@@ -1,0 +1,310 @@
+{
+  "name": "workitem",
+  "version": "1.5.0",
+  "commit": "9cff3d9da45777c6b0897e4fd857da6dc080a1ac",
+  "builtAt": "2026-12-18T07:00:34.700Z",
+  "date": "2026-11-19",
+  "notes": "Tool distribution: npm run build makes a checked, versioned bundle (manifest, require/public-content/version checks, sha256 per file); install.js installs it on macOS and Windows (staging + swap, previous version kept, --restore, --dry-run, connect restarted); releases publish to the public workitem-distribution repo (vX.Y.Z + latest tags, README with every release), automatically when a version bump is merged to main; CI on Windows, macOS and Ubuntu",
+  "files": [
+    {
+      "path": "SKILL.md",
+      "sha256": "05d44277ba76faeab1a8b9064317404043ae618df35ff86791c556e5a2a7765c"
+    },
+    {
+      "path": "scripts/cli.js",
+      "sha256": "39f63561981925b41934485a0b7bdb189444115044bfc3d4ca4730ba301e2962"
+    },
+    {
+      "path": "scripts/commands/commit.js",
+      "sha256": "68b6a4b02dd49120fcf150047bb8d448ed72ba030639f5dca2d6133a3a24ba06"
+    },
+    {
+      "path": "scripts/commands/connect.js",
+      "sha256": "eca03d7b887f3ac84cddffec28f6227768741addcc99aad612ffd55590a00286"
+    },
+    {
+      "path": "scripts/commands/doc.js",
+      "sha256": "a3bb96e29929553f4afe318ead4213ffe1e00cdca3d6181c1c28beecc76d12c2"
+    },
+    {
+      "path": "scripts/commands/feedback.js",
+      "sha256": "96b308a765a4e1d233ad7af2a15053b1c3498e6e0f5de46143102c350d7088e2"
+    },
+    {
+      "path": "scripts/commands/group.js",
+      "sha256": "4b484eca8b786eec12b2b18436100264fc4d0a6b8a8ef9325e6065942ec11877"
+    },
+    {
+      "path": "scripts/commands/init.js",
+      "sha256": "77799cf16c77d5d4f78b5b69aa0a4abcbe5b2b350b8f515a2c9e78f6e89f982d"
+    },
+    {
+      "path": "scripts/commands/plan.js",
+      "sha256": "815f2c3ec66a1935f47938ff996eaca834cebe2554e9653a5a507b361dca5afd"
+    },
+    {
+      "path": "scripts/commands/rebase.js",
+      "sha256": "43c75a0e3d21bcb526fcc26791d6d50f6f198055b860ffd3d34792d354e0af37"
+    },
+    {
+      "path": "scripts/commands/revise.js",
+      "sha256": "74b9c516b65a7ef9009f0c88644403cd64303f1bd573e8b31eeff349d60c90b4"
+    },
+    {
+      "path": "scripts/commands/status.js",
+      "sha256": "a9b5ae942c5f65e417958a016176e72938320558504a02f5435ad1834170ff1f"
+    },
+    {
+      "path": "scripts/commands/summary.js",
+      "sha256": "48e78550ad7cc2aad7f23567d6b9df0d62018314b8b5ad68dcd8869fde6815b0"
+    },
+    {
+      "path": "scripts/commands/version.js",
+      "sha256": "a8ba179898359d3049abd47ca947d6f24206a46ce3731362067fcaa8aaa3b980"
+    },
+    {
+      "path": "scripts/connect/client/app.js",
+      "sha256": "3d2e2628324a2eee1a063dcfb438affcd366420e5ae841e5af419b14c09940fc"
+    },
+    {
+      "path": "scripts/connect/client/favicon.ico",
+      "sha256": "0499ea62f2d72f8cf4e4ad1690ae8e92b0c56cdb3636a6e0b5baa52d1eefd033"
+    },
+    {
+      "path": "scripts/connect/client/index.html",
+      "sha256": "554be5b10a04a9447ad1c723939b26a112e76736c86cc9504a42415103689544"
+    },
+    {
+      "path": "scripts/connect/client/lib/api.js",
+      "sha256": "d6d9ec2325e5188b2e11129aa1c286d5f58eb399e96c06e3fe52b4b9325ec447"
+    },
+    {
+      "path": "scripts/connect/client/lib/charts.js",
+      "sha256": "0bc8b768ce96b5a9504378085272779a28a081092382218a8233bbaab1226a7f"
+    },
+    {
+      "path": "scripts/connect/client/lib/chatpanel.js",
+      "sha256": "89b7d3c2f7d536241afd8a734a6167d7e83444698eebf24c6765538f4cb1924e"
+    },
+    {
+      "path": "scripts/connect/client/lib/dom.js",
+      "sha256": "c936862a5a239fdd1ce964dd4cb8c0ec9296dbd504f190c74faee16f569da3aa"
+    },
+    {
+      "path": "scripts/connect/client/lib/markdown.js",
+      "sha256": "c1aa1dc581066dc16547d5fd21ce378db75a34ed8a7a974d04db4cec5ff63a32"
+    },
+    {
+      "path": "scripts/connect/client/lib/settings.js",
+      "sha256": "b3e76b9292bd9f8150efeba5d6b36b4f21dd9302b4f6bd9bd9ff00869b77c585"
+    },
+    {
+      "path": "scripts/connect/client/public/brand/icon-16.png",
+      "sha256": "95777caa54eb8da484be661261c80d462eb8eff28fe3b913e98865789fb1944e"
+    },
+    {
+      "path": "scripts/connect/client/public/brand/icon-180.png",
+      "sha256": "116de821f94d701683e2438a180594e3cab3a070682bfbeacfe3783e29f7548b"
+    },
+    {
+      "path": "scripts/connect/client/public/brand/icon-192.png",
+      "sha256": "1e70df3e31fbdd3d360bba38b2d0bf62ee2543d6ac500d6c5c7c6276b1551f78"
+    },
+    {
+      "path": "scripts/connect/client/public/brand/icon-256.png",
+      "sha256": "e50b7b890d698d4fd8c66e971938929efbced7eb8ad9c2f3ebad67a2b4a65f6e"
+    },
+    {
+      "path": "scripts/connect/client/public/brand/icon-32.png",
+      "sha256": "1984c6e813c06db131c7b5af85749de0032abc90bef0661ad2780e20ec289a32"
+    },
+    {
+      "path": "scripts/connect/client/public/brand/icon-48.png",
+      "sha256": "8dfac3ca5fac2b1fe9d9fc1b8423e4adc99d079a519819bc4cb38a2061bef572"
+    },
+    {
+      "path": "scripts/connect/client/public/brand/icon-64.png",
+      "sha256": "ae26b2cd80a43a967f55c29e07e3536ec8a3bbb77527eef2ca6b63a7f14f57a5"
+    },
+    {
+      "path": "scripts/connect/client/public/brand/logo-full-light-text.png",
+      "sha256": "35ad6033aee7cfc8450cbb2277ba1d7779b214351ca46b87555dbcde94902b1d"
+    },
+    {
+      "path": "scripts/connect/client/public/brand/logo-full.png",
+      "sha256": "96d83f604f235cf3736e53c31cf434aa17802ecb7e384514fbbe15c8114f73e6"
+    },
+    {
+      "path": "scripts/connect/client/public/brand/mark.png",
+      "sha256": "5a5aaf50b3812e9d1486ee27976e5b78555a55b45dfa0de96ee6944846f777d4"
+    },
+    {
+      "path": "scripts/connect/client/styles.css",
+      "sha256": "883918c1d5bf7b432bec0a6814b5e0a538c9b090b3a1f8a258988ada565a880f"
+    },
+    {
+      "path": "scripts/connect/client/views/ask.js",
+      "sha256": "90cf0b79f1cd17bdad2362cc604dbfe7998640db462a30d35b79de73dfd43f3a"
+    },
+    {
+      "path": "scripts/connect/client/views/chat.js",
+      "sha256": "624d8f29e23b2f69b02a7888e60ff3e5ff28c760c58c2507f03726fdb1f74640"
+    },
+    {
+      "path": "scripts/connect/client/views/doc.js",
+      "sha256": "98aa84559d6b96dfddcf07b29c0463496c29ce3658a77803a8a7c1f01a72137e"
+    },
+    {
+      "path": "scripts/connect/client/views/docs.js",
+      "sha256": "0f3d306571750b5fb0e9294586ab7f4984efdede6df039f5d8d86ac78b733115"
+    },
+    {
+      "path": "scripts/connect/client/views/graph.js",
+      "sha256": "4375b5cd403b8e9a66a92990fe6462c7fe4369bdf0b1b1107ecb4a5e71c7a528"
+    },
+    {
+      "path": "scripts/connect/client/views/guide.js",
+      "sha256": "834358456eefdb590db396ac4cd0fea513f1a3653961863815b1c72060c63e62"
+    },
+    {
+      "path": "scripts/connect/client/views/home.js",
+      "sha256": "bcdf2b70b03e48c0450f7168c60ab106719a197dbc1c565639e7635e27cc24f2"
+    },
+    {
+      "path": "scripts/connect/client/views/lab.js",
+      "sha256": "2b10c55924f2fa446e1007b865a7d33006cdccb9648e4d91a22cb571f1f7b2fa"
+    },
+    {
+      "path": "scripts/connect/client/views/overview.js",
+      "sha256": "375376f3bb7ab428439ed909937fd87e62a576b8c3faba4e35c8b2ee28be6f72"
+    },
+    {
+      "path": "scripts/connect/client/views/plan.js",
+      "sha256": "722863a9c7789d345f334a42ca8fdb36037138736431f2c572a378c7d759a990"
+    },
+    {
+      "path": "scripts/connect/client/views/search.js",
+      "sha256": "56cd3b71581a819d57ab9c82b8deef9aa797c214c878ea26c3f0679ac3c83b11"
+    },
+    {
+      "path": "scripts/connect/client/views/tokens.js",
+      "sha256": "2ff35fff4d3ea52a372da45cd2f8b81fed99275b47708201a42d9cdfeabaae90"
+    },
+    {
+      "path": "scripts/connect/client/views/workitem.js",
+      "sha256": "305cd35f3a1755e0c253cc965159c8f2110885a2cd914df02519857db57bad3e"
+    },
+    {
+      "path": "scripts/connect/client/views/workitems.js",
+      "sha256": "c3c9daf3765dcc62641afec7b0e665ebf33af75068de93ae495b3c3f6495885d"
+    },
+    {
+      "path": "scripts/connect/server/chat.js",
+      "sha256": "622c1284b4017d2272d97c076e17823c788829e4b3c38b530d8151686b1ad522"
+    },
+    {
+      "path": "scripts/connect/server/data.js",
+      "sha256": "f2dcada1c006d418d65d7b8cfa6fb322fc5662e7ef9a379ab57f8754a3c4f4a8"
+    },
+    {
+      "path": "scripts/connect/server/hub.js",
+      "sha256": "cc1c64a948ec6cd72e82010d7529d6f0cf6862d9940c9be1a5f371c38448d61e"
+    },
+    {
+      "path": "scripts/connect/server/index.js",
+      "sha256": "bbdc6c6a6126beeb5021bcae8d20a6c61896713d8cc9493369de61d100d3b610"
+    },
+    {
+      "path": "scripts/connect/server/lab.js",
+      "sha256": "dfc998d36daf40f0410361ab8a60d2f9173b256ea2ae67fabeb66df472505d79"
+    },
+    {
+      "path": "scripts/connect/server/plan.js",
+      "sha256": "8200c44dca9396f49d43145d2ab80e62c79aa195d107f6f79670f8b6862fce83"
+    },
+    {
+      "path": "scripts/connect/server/routes.js",
+      "sha256": "14988c6ce55075d3a164a79c91eaaf7201e36e38d18e687625cce194a4480e0d"
+    },
+    {
+      "path": "scripts/connect/server/session-store.js",
+      "sha256": "3f17685a63728521babe8263095af11d2785d5c529bfaec49c4de87eb38577f6"
+    },
+    {
+      "path": "scripts/connect/server/tokens.js",
+      "sha256": "a3d6eb7c58d0a4789f032bdc5a53322283442cce189c14e418343f4d8434e148"
+    },
+    {
+      "path": "scripts/connect/server/tool.js",
+      "sha256": "d179553a350e5cc45aeb775c6b84d7dcf3267899fa2b63822ee5ce98dfd96280"
+    },
+    {
+      "path": "scripts/connect/server/wi-structure.js",
+      "sha256": "53149f77e22c5336b38efb9f5d8b399fb560208166cb11fbb68ff9f9b23f73f7"
+    },
+    {
+      "path": "scripts/hooks/guard.js",
+      "sha256": "b7e8784cceef70a945eab1f96e860ed2ab79c12f4240ca1342dcdf7f9c5206cb"
+    },
+    {
+      "path": "scripts/lint/v1.0.0/linter.js",
+      "sha256": "74c74366df764cbd87b195b79ba5e609208aae753f79ef049464999dc686612c"
+    },
+    {
+      "path": "scripts/scanner/project-scanner.js",
+      "sha256": "d6df1686e2492646a68e7f628adcb4b1a8b125f2c8dda29d2781bc48d9656fc3"
+    },
+    {
+      "path": "scripts/schemas/v1.0.0.json",
+      "sha256": "6d61ba2df42bd8cce6beeb3098b0a2a2242edb1296fc8d996247a8415e697058"
+    },
+    {
+      "path": "scripts/skill/workitem.md",
+      "sha256": "70648fbf97d180b770c7f4fa911c0c0ac0814c5b63bfe3651f89fdc9fd9a8ba0"
+    },
+    {
+      "path": "scripts/templates/v1.0.0/example.md",
+      "sha256": "df21fe540785a9b9d2ec71cb98e9040482190a9fbaf4a681b6b85eebb9190525"
+    },
+    {
+      "path": "scripts/templates/v1.0.0/kb.md",
+      "sha256": "6d5f89943b3b53bfbe1a5df23eeb07b3d2e047bb9e893760add357be5a1af74e"
+    },
+    {
+      "path": "scripts/templates/v1.0.0/workitem.md",
+      "sha256": "ef949798677661e5da5b1311eedadb403cf9ad2acefaa4448772b054f635e223"
+    },
+    {
+      "path": "scripts/tools/catalog.json",
+      "sha256": "6eabc78812316813f48586e4613cfe1ac774f340b28f6cf834b51b32deb5e59f"
+    },
+    {
+      "path": "scripts/tools/tools-manager.js",
+      "sha256": "1b91df5163bf48dd4567aa6cfc2560707f5e5f6bd03a3c932353ae8127ced272"
+    },
+    {
+      "path": "scripts/utils/connect-control.js",
+      "sha256": "ea287511714c37ece3fc3aaf0fcae35f4a60023338d545861a0191375d658306"
+    },
+    {
+      "path": "scripts/utils/guard.js",
+      "sha256": "4995767b4e7d95bf228f12af26ffc99a8264dee981ccd73b18acb65d5175799f"
+    },
+    {
+      "path": "scripts/utils/registry.js",
+      "sha256": "8d93c80ee8911a61ec7c47c44619413bd5c91a36f56e78e0b14eb8215c289c27"
+    },
+    {
+      "path": "scripts/utils/wi-utils.js",
+      "sha256": "75ad598f57fe82607f63d87dbe04a7497f2f25fd98dc73e69ed7e123d10fc76b"
+    },
+    {
+      "path": "install.js",
+      "sha256": "5eb33e5cb9791356ecb0f161031b9ee67f80a167c6703e587026e2de53669966"
+    },
+    {
+      "path": "scripts/install.js",
+      "sha256": "5eb33e5cb9791356ecb0f161031b9ee67f80a167c6703e587026e2de53669966"
+    }
+  ]
+}

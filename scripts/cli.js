@@ -1,0 +1,867 @@
+#!/usr/bin/env node
+
+/**
+ * /workitem CLI — Entry Point
+ *
+ * Routes subcommands to their handlers.
+ *
+ * Usage:
+ *   workitem --new [title]
+ *   workitem --init [project-root] [--name <name>]
+ *   workitem --version
+ *   workitem --project [name]
+ *   workitem --commit <wi-id>
+ *   workitem --rebase
+ *   workitem --revise                          (catch up: graph + changes since last revise)
+ *   workitem --doc [<name> [--kind <k>] [--title "<t>"]]
+ *   workitem --doc --group <name> [--describe "<d>"] [<slug>...]
+ *   workitem --doc --revise [<selector|slug>...] [--bump patch|minor|major]
+ *   workitem --doc --diff <slug> [from] [to]
+ *   workitem --connect [--port <n>] [--no-open] [--list] [--stop] [--foreground]
+ *                                              (one shared web view for all projects)
+ *   workitem --plan [<session>]                (planning sessions from the web view)
+ *   workitem --plan --confirm <session>        (turn a session's drafts into WI(s), commit)
+ *   workitem --plan --discard <session>
+ *   workitem --feedback [--wi <id>] --rating <1-5> --comment "<text>"
+ *   workitem --summary
+ *   workitem --lint [wi-id] [--fix]
+ *   workitem --test [wi-id]
+ *   workitem --tools [--install <name> | --uninstall <name> | --detect]
+ *   workitem [WI#NNN]            (resume — only when it is the sole argument)
+ *   workitem <free text...>      (asks: "Did you mean a new WI?")
+ *   workitem
+ */
+
+const path = require("path");
+const fs = require("fs");
+
+// --- Resolve project and workitem roots ---
+
+function findProjectRoot(startDir) {
+  let dir = startDir || process.cwd();
+  while (dir !== path.dirname(dir)) {
+    // Check for common project markers
+    if (
+      fs.existsSync(path.join(dir, "package.json")) ||
+      fs.existsSync(path.join(dir, "go.mod")) ||
+      fs.existsSync(path.join(dir, "Cargo.toml")) ||
+      fs.existsSync(path.join(dir, ".git"))
+    ) {
+      return dir;
+    }
+    dir = path.dirname(dir);
+  }
+  return startDir || process.cwd();
+}
+
+function findWIRoot(projectRoot) {
+  const wiRoot = path.join(projectRoot, ".workitems");
+  if (!fs.existsSync(wiRoot)) return null;
+
+  // Check if single repo (meta.json at root) or monorepo (subdirs with meta.json)
+  if (fs.existsSync(path.join(wiRoot, "meta.json"))) {
+    return wiRoot; // Single repo
+  }
+
+  // Monorepo — return base, caller must select project
+  return wiRoot;
+}
+
+function isMonorepo(wiRoot) {
+  if (!wiRoot) return false;
+  // Monorepo if no meta.json at root but has subdirectories with meta.json
+  if (fs.existsSync(path.join(wiRoot, "meta.json"))) return false;
+
+  const entries = fs.readdirSync(wiRoot, { withFileTypes: true });
+  return entries.some(
+    (e) =>
+      e.isDirectory() &&
+      e.name !== ".git" &&
+      fs.existsSync(path.join(wiRoot, e.name, "meta.json"))
+  );
+}
+
+function listProjects(wiRoot) {
+  return fs
+    .readdirSync(wiRoot, { withFileTypes: true })
+    .filter(
+      (e) =>
+        e.isDirectory() &&
+        e.name !== ".git" &&
+        fs.existsSync(path.join(wiRoot, e.name, "meta.json"))
+    )
+    .map((e) => e.name);
+}
+
+// --- Argument Parsing ---
+
+/**
+ * Normalize a user-supplied WI title: single line, trimmed, surrounding quotes removed.
+ * Returns "" when nothing usable remains (caller treats that as "title missing").
+ */
+function normalizeTitle(raw) {
+  return String(raw || "")
+    .replace(/[\r\n]+/g, " ")
+    .trim()
+    .replace(/^(["'])(.*)\1$/, "$2")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parseArgs(argv) {
+  const args = argv.slice(2);
+  const parsed = { command: null, flags: {}, positional: [] };
+
+  // Resume ONLY when the entire input is a single WI token: "WI#42" or "42".
+  // Anything else that starts with a non-flag word is free text — nothing in it
+  // (numbers, "--status", ...) is allowed to drive routing.
+  if (args.length > 0 && !args[0].startsWith("-")) {
+    if (args.length === 1 && /^(WI#)?\d+$/i.test(args[0])) {
+      parsed.command = "resume";
+      parsed.flags.wiId = args[0].replace(/^WI#/i, "");
+    } else {
+      parsed.command = "freetext";
+      parsed.flags.text = args.join(" ").trim();
+    }
+    return parsed;
+  }
+
+  // `--doc` changes the meaning of `--revise` (revise docs, not the project)
+  // and `--group` (doc group, not WI group), wherever it appears.
+  const hasDoc = args.includes("--doc");
+  const takePositionals = (i, into) => {
+    while (i + 1 < args.length && !args[i + 1].startsWith("-")) into.push(args[++i]);
+    return i;
+  };
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+
+    if (arg === "--doc") {
+      parsed.command = "doc";
+      parsed.flags.docArgs = parsed.flags.docArgs || [];
+      i = takePositionals(i, parsed.flags.docArgs);
+    } else if (arg === "--revise") {
+      if (hasDoc) {
+        parsed.flags.revise = true;
+        parsed.flags.docArgs = parsed.flags.docArgs || [];
+        i = takePositionals(i, parsed.flags.docArgs);
+      } else {
+        parsed.command = "revise";
+      }
+    } else if (arg === "--group" && hasDoc) {
+      parsed.flags.docGroup = "";
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.docGroup = args[++i];
+      parsed.flags.docArgs = parsed.flags.docArgs || [];
+      i = takePositionals(i, parsed.flags.docArgs);
+    } else if (arg === "--diff" && hasDoc) {
+      parsed.flags.diff = true;
+      parsed.flags.docArgs = parsed.flags.docArgs || [];
+      i = takePositionals(i, parsed.flags.docArgs);
+    } else if (arg === "--describe") {
+      if (i + 1 < args.length) parsed.flags.describe = args[++i];
+    } else if (arg === "--kind") {
+      if (i + 1 < args.length) parsed.flags.kind = args[++i];
+    } else if (arg === "--title") {
+      if (i + 1 < args.length) parsed.flags.title = normalizeTitle(args[++i]);
+    } else if (arg === "--bump") {
+      if (i + 1 < args.length) parsed.flags.bump = args[++i];
+    } else if (arg === "--init") {
+      parsed.command = "init";
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) {
+        parsed.flags.projectRoot = args[++i];
+      }
+    } else if (arg === "--plan") {
+      parsed.command = "plan";
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.planId = args[++i];
+    } else if (arg === "--confirm") {
+      parsed.flags.confirm = true;
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.planId = args[++i];
+    } else if (arg === "--discard") {
+      parsed.flags.discard = true;
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.planId = args[++i];
+    } else if (arg === "--name") {
+      if (i + 1 < args.length) parsed.flags.name = args[++i];
+    } else if (arg === "--connect") {
+      parsed.command = "connect";
+    } else if (arg === "--port") {
+      if (i + 1 < args.length) parsed.flags.port = args[++i];
+    } else if (arg === "--no-open") {
+      parsed.flags.noOpen = true;
+    } else if (arg === "--stop") {
+      parsed.flags.stop = true;
+    } else if (arg === "--foreground") {
+      parsed.flags.foreground = true;
+    } else if (arg === "--restrict") {
+      if (i + 1 < args.length) {
+        parsed.flags.restrict = args[++i].split(",").map((s) => s.trim()).filter(Boolean);
+      }
+    } else if (arg === "--unrestrict") {
+      if (i + 1 < args.length) {
+        parsed.flags.unrestrict = args[++i].split(",").map((s) => s.trim()).filter(Boolean);
+      }
+    } else if (arg === "--new") {
+      parsed.command = "new";
+      // Title = all following args up to the next flag (titles contain spaces)
+      const words = [];
+      while (i + 1 < args.length && !args[i + 1].startsWith("-")) {
+        words.push(args[++i]);
+      }
+      const title = normalizeTitle(words.join(" "));
+      if (title) parsed.flags.title = title;
+    } else if (arg === "--version") {
+      parsed.command = "version";
+      if (args.includes("--list")) parsed.flags.list = true;
+      if (args.includes("--current")) parsed.flags.current = true;
+    } else if (arg === "--project") {
+      parsed.command = "project";
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) {
+        parsed.flags.name = args[++i];
+      }
+    } else if (arg === "--commit") {
+      parsed.command = "commit";
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) {
+        parsed.flags.wiId = args[++i];
+      }
+    } else if (arg === "--message") {
+      if (i + 1 < args.length) parsed.flags.message = args[++i];
+    } else if (arg === "--group") {
+      parsed.command = "group";
+      // STRICT: exactly 2 positional args follow, neither may start with '-'
+      const p1 = args[i + 1];
+      const p2 = args[i + 2];
+      if (!p1 || !p2 || p1.startsWith("-") || p2.startsWith("-")) {
+        parsed.flags.groupError = "Usage: workitem --group <WI#NNN> <group-name>";
+        // Consume any positional-looking args so they don't re-route the command
+        if (p1 && !p1.startsWith("-")) i++;
+        if (p2 && !p2.startsWith("-")) i++;
+      } else {
+        parsed.flags.wiId = p1.replace(/^WI#/i, "");
+        parsed.flags.groupName = p2;
+        i += 2;
+      }
+    } else if (arg === "--status") {
+      parsed.command = "status";
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) {
+        parsed.flags.target = args[++i];
+      }
+    } else if (arg === "--work") {
+      parsed.command = "work";
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.wiId = args[++i].replace(/^WI#/i, "");
+    } else if (arg === "--done") {
+      parsed.flags.done = true;
+    } else if (arg === "--unguard") {
+      parsed.command = "unguard";
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.minutes = args[++i];
+    } else if (arg === "--reason") {
+      if (i + 1 < args.length) parsed.flags.reason = args[++i];
+    } else if (arg === "--end") {
+      parsed.flags.end = true;
+    } else if (arg === "--refresh") {
+      parsed.flags.refresh = true;
+    } else if (arg === "--rebase") {
+      parsed.command = "rebase";
+    } else if (arg === "--feedback") {
+      parsed.command = "feedback";
+    } else if (arg === "--summary") {
+      parsed.command = "summary";
+    } else if (arg === "--lint") {
+      parsed.command = "lint";
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) {
+        parsed.flags.wiId = args[++i];
+      }
+    } else if (arg === "--fix") {
+      parsed.flags.fix = true;
+    } else if (arg === "--test") {
+      parsed.command = "test";
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) {
+        parsed.flags.wiId = args[++i];
+      }
+    } else if (arg === "--tools") {
+      parsed.command = "tools";
+    } else if (arg === "--install") {
+      parsed.flags.install = true;
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) {
+        parsed.flags.toolName = args[++i];
+      }
+    } else if (arg === "--uninstall") {
+      parsed.flags.uninstall = true;
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) {
+        parsed.flags.toolName = args[++i];
+      }
+    } else if (arg === "--detect") {
+      parsed.flags.detect = true;
+    } else if (arg === "--list") {
+      parsed.flags.list = true;
+    } else if (arg === "--wi") {
+      if (i + 1 < args.length) parsed.flags.wi = args[++i];
+    } else if (arg === "--rating") {
+      if (i + 1 < args.length) parsed.flags.rating = parseInt(args[++i], 10);
+    } else if (arg === "--comment") {
+      if (i + 1 < args.length) parsed.flags.comment = args[++i];
+    } else if (!arg.startsWith("-")) {
+      // In doc mode, positionals after a value flag (e.g. --describe "x" react) still belong to the doc command
+      if (hasDoc) (parsed.flags.docArgs = parsed.flags.docArgs || []).push(arg);
+      else parsed.positional.push(arg);
+    }
+  }
+
+  // Default command
+  if (!parsed.command) {
+    parsed.command = "enter";
+  }
+
+  return parsed;
+}
+
+// --- Command Handlers ---
+
+function handleInit(flags) {
+  const { init } = require("./commands/init");
+  const projectRoot = flags.projectRoot || process.cwd();
+  init(projectRoot, {
+    restrict: flags.restrict || [],
+    unrestrict: flags.unrestrict || [],
+    name: flags.name,
+  });
+}
+
+function handleVersion(flags) {
+  const { getCurrentVersion, VERSIONS, CURRENT_VERSION, SCHEMA_VERSION, isLatest, getLatestVersion } = require("./commands/version");
+
+  if (flags.current) {
+    console.log(getCurrentVersion());
+  } else if (flags.list) {
+    console.log("Available versions:\n");
+    for (const v of VERSIONS) {
+      const marker = v.version === CURRENT_VERSION ? " <-- current" : "";
+      console.log(`  ${v.version}  (${v.date})${marker}`);
+      console.log(`    ${v.notes}\n`);
+    }
+  } else {
+    console.log(`Workitem Tool v${CURRENT_VERSION}`);
+    console.log(`Schema: v${SCHEMA_VERSION}`);
+    console.log();
+    if (!isLatest()) {
+      console.log(`Warning: You are on v${CURRENT_VERSION}. Latest is v${getLatestVersion()}.`);
+    } else {
+      console.log("You are on the latest version.");
+    }
+    console.log();
+    console.log("Available versions:");
+    for (const v of VERSIONS) {
+      const marker = v.version === CURRENT_VERSION ? " <--" : "";
+      console.log(`  ${v.version}${marker}  ${v.notes}`);
+    }
+  }
+}
+
+function handleCommit(flags, wiRoot) {
+  if (!flags.wiId) {
+    console.log("Error: WI ID required. Usage: workitem --commit <wi-id> [--message <msg>]");
+    process.exit(1);
+  }
+  const { commit } = require("./commands/commit");
+  commit(wiRoot, flags.wiId, { message: flags.message });
+}
+
+function handleRebase(projectRoot, wiRoot) {
+  const { rebase } = require("./commands/rebase");
+  rebase(projectRoot, wiRoot);
+}
+
+function handleFeedback(flags, wiRoot) {
+  const { addFeedback, listFeedback } = require("./commands/feedback");
+
+  if (flags.list) {
+    listFeedback(wiRoot, flags.wi);
+  } else {
+    if (!flags.rating || !flags.comment) {
+      console.log("Error: --rating and --comment required.");
+      console.log('Usage: workitem --feedback --rating <1-5> --comment "<text>" [--wi <id>]');
+      process.exit(1);
+    }
+    addFeedback(wiRoot, {
+      wiId: flags.wi,
+      rating: flags.rating,
+      comment: flags.comment,
+    });
+  }
+}
+
+function handleRevise(projectRoot, wiRoot) {
+  const { revise } = require("./commands/revise");
+  revise(projectRoot, wiRoot);
+}
+
+function handleDoc(flags, wiRoot, projectRoot) {
+  const { doc } = require("./commands/doc");
+  doc(wiRoot, projectRoot, flags);
+}
+
+function handleSummary(wiRoot) {
+  const { summary } = require("./commands/summary");
+  summary(wiRoot);
+}
+
+function handleLint(flags, wiRoot) {
+  const { lint, fix } = require("./lint/v1.0.0/linter");
+  const { lookupWI } = require("./utils/wi-utils");
+
+  let files = [];
+
+  if (flags.wiId) {
+    const matches = lookupWI(wiRoot, flags.wiId);
+    if (matches.length === 0) {
+      console.log(`WI#${flags.wiId} not found.`);
+      process.exit(1);
+    }
+    files = matches;
+  } else {
+    // Lint all WI files
+    const dateFolders = fs
+      .readdirSync(wiRoot, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && /^\d{8}$/.test(d.name));
+
+    for (const folder of dateFolders) {
+      const folderPath = path.join(wiRoot, folder.name);
+      const mdFiles = fs
+        .readdirSync(folderPath)
+        .filter((f) => f.endsWith(".md"))
+        .map((f) => path.join(folderPath, f));
+      files.push(...mdFiles);
+    }
+  }
+
+  if (files.length === 0) {
+    console.log("No workitem files found.");
+    process.exit(0);
+  }
+
+  let hasErrors = false;
+
+  for (const filePath of files) {
+    const fileName = path.basename(filePath);
+
+    if (flags.fix) {
+      console.log(`Fixing ${fileName}...`);
+      const fixResult = fix(filePath);
+      if (fixResult.result && (fixResult.result.fixed.length > 0 || fixResult.result.warnings.length > 0)) {
+        console.log(fixResult.result.report());
+        console.log();
+      }
+    }
+
+    console.log(`Linting ${fileName}...`);
+    const result = lint(filePath);
+    console.log(result.report());
+    console.log();
+
+    if (result.exitCode === 2) hasErrors = true;
+  }
+
+  process.exit(hasErrors ? 2 : 0);
+}
+
+function handleGroup(flags, wiRoot) {
+  if (flags.groupError) {
+    console.log(flags.groupError);
+    process.exit(1);
+  }
+  if (!flags.wiId || !flags.groupName) {
+    console.log("Usage: workitem --group <WI#NNN> <group-name>");
+    process.exit(1);
+  }
+  const { group } = require("./commands/group");
+  group(wiRoot, flags.wiId, flags.groupName);
+}
+
+/** --work WI#NNN (taking it up for implementation) / --work --done / --work (show) */
+function handleWork(flags, wiRoot) {
+  const guard = require("./utils/guard");
+  const { lookupWI, readWIStatus } = require("./utils/wi-utils");
+  const label = (a) => `WI#${String(a.id).padStart(3, "0")} ${a.title}`.trim();
+
+  if (flags.done) {
+    const prev = guard.clearActive(wiRoot);
+    console.log(prev ? `Done with ${label(prev)} — project edits are guarded again.` : "No WI was active.");
+    return;
+  }
+  if (!flags.wiId) {
+    const a = guard.readActive(wiRoot);
+    console.log(a ? `Active: ${label(a)} (since ${new Date(a.since).toLocaleString()}, ${a.by})` : "No WI is active. Take one up with: workitem --work WI#NNN");
+    return;
+  }
+  const matches = lookupWI(wiRoot, flags.wiId);
+  if (!matches.length) {
+    console.log(`WI#${flags.wiId} not found.`);
+    process.exit(1);
+  }
+  if (matches.length > 1) {
+    console.log(`WI#${flags.wiId} matches several files:\n  ${matches.join("\n  ")}`);
+    process.exit(1);
+  }
+  const st = readWIStatus(matches[0]);
+  if (st.status === "complete") {
+    console.log(`${st.id} is complete — reopen it or plan a new WI.`);
+    process.exit(1);
+  }
+  const prev = guard.readActive(wiRoot);
+  const a = guard.setActive(wiRoot, { id: String(st.id).replace("#", ""), title: st.title, file: matches[0] });
+  if (prev && prev.id !== a.id) console.log(`Switched from ${label(prev)}.`);
+  console.log(`Active: ${label(a)} — project edits allowed until: workitem --work --done`);
+}
+
+/** --unguard [minutes] --reason "<why>" / --unguard --end  (the user lifts the edit rule, logged) */
+function handleUnguard(flags, wiRoot) {
+  const guard = require("./utils/guard");
+  if (flags.end) {
+    const e = guard.endUnguard(wiRoot);
+    console.log(e ? "Guard back on." : "No override was running.");
+    return;
+  }
+  let entry;
+  try {
+    entry = guard.unguard(wiRoot, { minutes: flags.minutes, reason: flags.reason });
+  } catch (e) {
+    console.log(`Error: ${e.message}`);
+    process.exit(1);
+  }
+  try {
+    const { commitPaths } = require("./commands/commit");
+    commitPaths(wiRoot, [require("path").join(wiRoot, guard.LOG)], `guard: unguard ${entry.minutes}m — ${entry.reason}`);
+  } catch {}
+  console.log(`Guard lifted for ${entry.minutes} min (until ${new Date(entry.until).toLocaleTimeString()}): ${entry.reason}`);
+  console.log("Logged in .workitems/guard-log.jsonl. End early with: workitem --unguard --end");
+}
+
+function handleStatus(flags, wiRoot) {
+  const { status } = require("./commands/status");
+  status(wiRoot, flags);
+}
+
+function handleResume(flags, wiRoot) {
+  const { lookupWI, readWIStatus } = require("./utils/wi-utils");
+
+  const matches = lookupWI(wiRoot, flags.wiId);
+  if (matches.length === 0) {
+    console.log(`WI#${flags.wiId} not found.`);
+    process.exit(1);
+  }
+
+  if (matches.length > 1) {
+    console.log(`Multiple matches for WI#${flags.wiId}:`);
+    matches.forEach((m, i) => {
+      const status = readWIStatus(m);
+      console.log(`  ${i + 1}. ${path.relative(wiRoot, m)} [${status.status}]`);
+    });
+    console.log("\nSpecify the exact file to resume.");
+    process.exit(1);
+  }
+
+  const status = readWIStatus(matches[0]);
+  console.log(`Resuming: ${status.id} — ${status.title}`);
+  console.log(`Status: ${status.status}`);
+  console.log(`Progress: ${status.progress.items.completed}/${status.progress.items.total} items`);
+  console.log(`File: ${matches[0]}`);
+}
+
+function handleProject(flags, wiRoot) {
+  if (!isMonorepo(wiRoot)) {
+    console.log("Single repo detected — project selection not needed.");
+    return;
+  }
+
+  const projects = listProjects(wiRoot);
+
+  if (flags.name) {
+    if (projects.includes(flags.name)) {
+      console.log(`Project set: ${flags.name}`);
+      console.log(`WI root: ${path.join(wiRoot, flags.name)}`);
+    } else {
+      console.log(`Project '${flags.name}' not found.`);
+      console.log(`Available: ${projects.join(", ")}`);
+      process.exit(1);
+    }
+  } else {
+    console.log("Available projects:");
+    projects.forEach((p, i) => console.log(`  ${i + 1}. ${p}`));
+    console.log("\nUse: workitem --project <name>");
+  }
+}
+
+function handleTools(flags, wiRoot, projectRoot) {
+  const {
+    detectAllTools,
+    loadCatalog,
+    loadProjectTools,
+    saveProjectTools,
+    installToSystem,
+    installToProject,
+    uninstallFromProject,
+    getProjectType,
+    loadRegistry,
+    saveRegistry,
+    detectToolOnSystem,
+  } = require("./tools/tools-manager");
+
+  const projectType = getProjectType(wiRoot);
+
+  if (flags.detect) {
+    console.log("Detecting tools on system...\n");
+    const results = detectAllTools(projectRoot, projectType);
+    for (const [id, info] of Object.entries(results)) {
+      const status = info.found ? `found (${info.location})` : "not found";
+      console.log(`  ${info.name.padEnd(22)} ${status}`);
+    }
+    console.log("\nDetection complete.");
+    return;
+  }
+
+  if (flags.install && flags.toolName) {
+    const catalog = loadCatalog();
+    const toolDef = catalog[flags.toolName];
+    if (!toolDef) {
+      console.log(`Unknown tool: ${flags.toolName}`);
+      console.log(`Available: ${Object.keys(catalog).join(", ")}`);
+      process.exit(1);
+    }
+
+    const detection = detectToolOnSystem(flags.toolName, toolDef, projectRoot);
+    if (!detection.found) {
+      console.log(`${toolDef.name} not found on system. Installing...`);
+      const ok = installToSystem(flags.toolName, toolDef);
+      if (!ok) {
+        console.log("System install failed.");
+        process.exit(2);
+      }
+      const registry = loadRegistry();
+      registry.tools[flags.toolName] = {
+        found: true,
+        location: toolDef.install.method === "npm" ? "npm-global" : toolDef.install.method,
+        lastChecked: new Date().toISOString(),
+      };
+      saveRegistry(registry);
+    }
+
+    installToProject(wiRoot, flags.toolName, toolDef);
+    return;
+  }
+
+  if (flags.uninstall && flags.toolName) {
+    uninstallFromProject(wiRoot, flags.toolName);
+    return;
+  }
+
+  // Default: show interactive listing
+  const catalog = loadCatalog();
+  const detections = detectAllTools(projectRoot, projectType);
+  const projectTools = loadProjectTools(wiRoot);
+
+  const categories = {};
+  let idx = 1;
+  const allItems = [];
+
+  for (const [toolId, info] of Object.entries(detections)) {
+    if (!categories[info.category]) categories[info.category] = [];
+    const isInstalled = !!projectTools.installed[toolId];
+    categories[info.category].push({
+      idx: idx++,
+      id: toolId,
+      name: info.name,
+      onSystem: info.found,
+      inProject: isInstalled,
+    });
+  }
+
+  console.log(`\nTools for project [${projectType || "unknown"}]\n`);
+
+  for (const [category, tools] of Object.entries(categories)) {
+    const label = category.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    console.log(`${label}:`);
+    for (const tool of tools) {
+      let status, action;
+      if (tool.inProject) {
+        status = "installed";
+        action = "[uninstall]";
+      } else if (tool.onSystem) {
+        status = "available";
+        action = "[install]";
+      } else {
+        status = "not on system";
+        action = "[install to system + project]";
+      }
+      console.log(`  ${String(tool.idx).padStart(2)}. ${tool.name.padEnd(22)} ${status.padEnd(18)} ${action}`);
+      allItems.push(tool);
+    }
+    console.log();
+  }
+
+  console.log("Use: workitem --tools --install <name> | --uninstall <name>");
+}
+
+function handleNew(flags, wiRoot) {
+  const { peekNextId, generateWIFileName } = require("./utils/wi-utils");
+
+  console.log("Entering planning mode for a new workitem...\n");
+
+  if (flags.title) {
+    console.log(`Title: ${flags.title}`);
+    try {
+      const nextId = peekNextId(wiRoot);
+      console.log(`File (on draft): ${generateWIFileName(nextId, flags.title)}`);
+    } catch {
+      // Preview only — ignore if meta.json is unreadable
+    }
+  } else {
+    console.log("Title: (not supplied)");
+    console.log("\nInfer title from task description? (Yes/No)");
+    console.log("  Yes -> Describe the task.   No -> Title:");
+    return;
+  }
+
+  console.log("\nDescribe the task.");
+}
+
+function handleFreeText(flags) {
+  console.log("Input is not a recognised command:\n");
+  console.log(`  "${flags.text}"\n`);
+  console.log("Did you mean a new WI? (Yes/No)");
+  console.log("  Yes -> treated as the task description (same as: workitem --new)");
+  console.log("  No  -> show subcommand help");
+}
+
+function handleEnter() {
+  console.log("Workitem — no command given.\n");
+  console.log("To plan a new workitem, use: workitem --new [title]\n");
+  console.log("Subcommands:");
+  console.log("  --new [title]                   Plan a new workitem (enters planning mode)");
+  console.log("  --init [--restrict <csv>] [--unrestrict <csv>] [--name <name>]  Setup/repair .workitems/, assign project id");
+  console.log("  --version                       Show tool version");
+  console.log("  --project [name]                Set active project (monorepo)");
+  console.log("  --commit <id> [--message <m>]   Commit WI to .workitems/ git");
+  console.log("  --rebase                        Sync project graph with codebase");
+  console.log("  --revise                        Catch up: graph + changes since last revise (incl. outside work)");
+  console.log("  --doc [name] [--kind k]         List knowledge-base docs, or create one");
+  console.log("  --doc --group <name> [slug...]  Define a doc group / tag docs [--describe \"...\"]");
+  console.log("  --doc --revise [selector...]    Revise docs (no selector: show options)");
+  console.log("  --doc --diff <slug> [from] [to] Compare doc drafts");
+  console.log("  --connect [--port n] [--no-open] Open this project in the shared web view (all projects, one server)");
+  console.log("  --connect --list | --stop       List registered projects / stop the shared server");
+  console.log("  --plan [session]                List web planning sessions / show one");
+  console.log("  --plan --confirm <session>      Create the WI(s) from a session's drafts and commit");
+  console.log("  --plan --discard <session>      Delete a planning session and its drafts");
+  console.log("  --feedback                      Give feedback");
+  console.log("  --summary                       Show project graph summary");
+  console.log("  --status [id|group] [--refresh] List WI status / detail / group view");
+  console.log("  --group <WI#NNN> <name>         Group a WI (strict 2 positional)");
+  console.log("  --lint [id] [--fix]             Validate WI structure");
+  console.log("  --test [id]                     Run tests for a WI");
+  console.log("  --tools                         Manage project tools");
+  console.log("  WI#NNN                          Resume a workitem");
+}
+
+// --- Main ---
+
+function main() {
+  const parsed = parseArgs(process.argv);
+  const projectRoot = findProjectRoot();
+  const wiRoot = findWIRoot(projectRoot);
+
+  // Commands that don't need wiRoot
+  if (parsed.command === "init") {
+    return handleInit(parsed.flags);
+  }
+  // connect serves every registered project; it resolves the project(s) itself
+  if (parsed.command === "connect") {
+    return require("./commands/connect").connect(projectRoot, wiRoot, parsed.flags);
+  }
+  if (parsed.command === "version") {
+    return handleVersion(parsed.flags);
+  }
+  // Lint can work on direct file paths without wiRoot
+  if (parsed.command === "lint" && parsed.positional.length > 0) {
+    parsed.flags.directFiles = parsed.positional;
+    return handleLint(parsed.flags, wiRoot || process.cwd());
+  }
+  if (parsed.command === "enter" && !wiRoot) {
+    console.log("No .workitems/ found. Run: workitem --init");
+    return;
+  }
+
+  // Commands that need wiRoot
+  if (!wiRoot) {
+    console.log("Error: .workitems/ not found. Run: workitem --init");
+    process.exit(1);
+  }
+
+  // Resolve project-specific wiRoot for monorepo
+  let effectiveWiRoot = wiRoot;
+  if (isMonorepo(wiRoot)) {
+    // Check if a project flag was passed
+    if (parsed.command === "project") {
+      return handleProject(parsed.flags, wiRoot);
+    }
+
+    // For other commands, need to determine project
+    const projects = listProjects(wiRoot);
+    if (projects.length === 1) {
+      effectiveWiRoot = path.join(wiRoot, projects[0]);
+    } else {
+      console.log("Monorepo detected. Select a project first:");
+      projects.forEach((p, i) => console.log(`  ${i + 1}. ${p}`));
+      console.log("\nUse: workitem --project <name>");
+      process.exit(1);
+    }
+  }
+
+  switch (parsed.command) {
+    case "commit":
+      return handleCommit(parsed.flags, effectiveWiRoot);
+    case "rebase":
+      return handleRebase(projectRoot, effectiveWiRoot);
+    case "revise":
+      return handleRevise(projectRoot, effectiveWiRoot);
+    case "doc":
+      return handleDoc(parsed.flags, effectiveWiRoot, projectRoot);
+    case "plan":
+      return require("./commands/plan").planCommand(projectRoot, effectiveWiRoot, parsed.flags);
+    case "feedback":
+      return handleFeedback(parsed.flags, effectiveWiRoot);
+    case "summary":
+      return handleSummary(effectiveWiRoot);
+    case "lint":
+      return handleLint(parsed.flags, effectiveWiRoot);
+    case "resume":
+      return handleResume(parsed.flags, effectiveWiRoot);
+    case "project":
+      return handleProject(parsed.flags, wiRoot);
+    case "tools":
+      return handleTools(parsed.flags, effectiveWiRoot, projectRoot);
+    case "group":
+      return handleGroup(parsed.flags, effectiveWiRoot);
+    case "status":
+      return handleStatus(parsed.flags, effectiveWiRoot);
+    case "work":
+      return handleWork(parsed.flags, effectiveWiRoot);
+    case "unguard":
+      return handleUnguard(parsed.flags, effectiveWiRoot);
+    case "test":
+      console.log("Test command — placeholder. To be implemented.");
+      break;
+    case "new":
+      return handleNew(parsed.flags, effectiveWiRoot);
+    case "freetext":
+      return handleFreeText(parsed.flags);
+    case "enter":
+      return handleEnter();
+    default:
+      console.log(`Unknown command: ${parsed.command}`);
+      handleEnter();
+  }
+}
+
+// Run as a command; when required (tests), only export the parser.
+if (require.main === module) main();
+
+module.exports = { parseArgs };
