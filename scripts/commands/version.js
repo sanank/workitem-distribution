@@ -72,12 +72,18 @@ const VERSIONS = [
   {
     version: "1.7.0",
     date: "2026-12-21",
-    status: "current",
+    status: "previous",
     notes: "Team WI identity (Chapter 1): v1.1.0 WI header with people and personal numbers (WI#123 · [sanan] WI#007), read, linted and shown everywhere; your username stored per machine (--whoami --set, never your git name); WI numbers you type are personal by default (--team for the project number, --user <name>, --me), with an ambiguity guard; an append-only ledger (.workitems/ledger.jsonl) gives out project and personal numbers, never reused, backfilled by --init and checked by --lint; --next-id for terminal drafting; new WIs are written as v1.1.0 once a username and the ledger exist; --assign / --add-coworker / --add-reviewer / --unassign / --reassign change who is on a WI (a v1.0.0 WI is upgraded on the first change); connect shows people, their history and your own resume command",
+  },
+  {
+    version: "1.8.0",
+    date: "2026-12-21",
+    status: "current",
+    notes: "Upgrade existing WIs: workitem --upgrade moves every v1.0.0 WI to the v1.1.0 identity header (WI#NNN, the owner line from the ledger, version 1.1.0) after syncing the ledger; --upgrade --dry-run lists every change first; already-v1.1.0 files are skipped, every upgraded file is linted, and the upgrade is one .workitems commit (roll back with its git; the ledger keeps its own commit); --version and --init point out v1.0.0 files",
   },
 ];
 
-const CURRENT_VERSION = "1.7.0";
+const CURRENT_VERSION = "1.8.0";
 
 // WI file schema version — separate from the tool version. 1.1.0 (tool 1.7.0)
 // added the identity header; v1.0.0 files are still read and linted.

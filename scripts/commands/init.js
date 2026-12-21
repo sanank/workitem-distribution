@@ -409,6 +409,8 @@ function syncLedger(wiRoot) {
   else if (r.added.length) log(`Ledger: backfilled ${r.added.length} WI(s) into ledger.jsonl`, 2);
   else log(existed ? "Ledger: up to date" : "Ledger: started (ledger.jsonl)", 2);
   const counter = ledger.rebuildCounter(wiRoot);
+  const old = require("./upgrade").v100Files(wiRoot).length;
+  if (old) log(`${old} WI(s) in format v1.0.0 — preview the move to v1.1.0 with: workitem --upgrade --dry-run`, 2);
   return { ...r, counter, changed: r.added.length > 0 || (!existed && ledger.hasLedger(wiRoot)) };
 }
 

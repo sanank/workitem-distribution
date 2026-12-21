@@ -293,6 +293,10 @@ function parseArgs(argv) {
       if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.from = args[++i];
       if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.to = args[++i];
       if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.wiId = args[++i];
+    } else if (arg === "--upgrade") {
+      parsed.command = "upgrade";
+    } else if (arg === "--dry-run") {
+      parsed.flags.dryRun = true;
     } else if (arg === "--next-id") {
       parsed.command = "next-id";
       const words = [];
@@ -379,7 +383,20 @@ function handleInit(flags) {
 
 function handleVersion(flags) {
   const { showVersion } = require("./commands/version");
-  showVersion(flags.current ? "current" : flags.list ? "list" : "full");
+  const mode = flags.current ? "current" : flags.list ? "list" : "full";
+  showVersion(mode);
+  if (mode === "full") hintV100(findWIRoot(findProjectRoot()));
+}
+
+/** "N WI(s) still use format v1.0.0 — run workitem --upgrade" (all projects of a monorepo). */
+function hintV100(wiRoot) {
+  if (!wiRoot || !fs.existsSync(wiRoot)) return;
+  try {
+    const { v100Files } = require("./commands/upgrade");
+    const roots = isMonorepo(wiRoot) ? listProjects(wiRoot).map((p) => path.join(wiRoot, p)) : [wiRoot];
+    const n = roots.reduce((sum, r) => sum + v100Files(r).length, 0);
+    if (n) console.log(`\nThis project has ${n} WI(s) in format v1.0.0. Preview the move to v1.1.0 with: workitem --upgrade --dry-run`);
+  } catch {}
 }
 
 function handleUpdate(flags) {
@@ -532,6 +549,25 @@ function handlePeople(flags, wiRoot) {
     console.log(`Error: ${e.message}`);
     process.exit(1);
   }
+}
+
+/** --upgrade [--dry-run]: v1.0.0 WIs → the v1.1.0 identity header (every project of a monorepo). */
+function handleUpgrade(flags, wiRoot) {
+  const { upgrade, report, UpgradeError } = require("./commands/upgrade");
+  const targets = isMonorepo(wiRoot) ? listProjects(wiRoot).map((p) => [p, path.join(wiRoot, p)]) : [[null, wiRoot]];
+  let failed = false;
+  for (const [label, root] of targets) {
+    try {
+      const r = upgrade(root, { dryRun: !!flags.dryRun });
+      report(r, label);
+      if (r.failed.length) failed = true;
+    } catch (e) {
+      if (!(e instanceof UpgradeError)) throw e;
+      console.log(`${label ? `[${label}] ` : ""}Error: ${e.message}`);
+      failed = true;
+    }
+  }
+  if (failed) process.exitCode = 1;
 }
 
 /**
@@ -869,6 +905,7 @@ function handleEnter() {
   console.log("  --next-id [title]               Take the next WI number for a draft (writes the ledger row)");
   console.log("  --assign | --add-coworker | --add-reviewer | --unassign <user> WI#NNN   Change who is on a WI");
   console.log("  --reassign <from> <to> WI#NNN   Swap one person for another, same role");
+  console.log("  --upgrade [--dry-run]           Move v1.0.0 WIs to the v1.1.0 identity header (dry run lists the changes)");
   console.log("");
   console.log("WI numbers: WI#NNN = your personal number (falls back to the project number);");
   console.log("  --team WI#NNN = the project number; --user <name> WI#NNN = that person's; --me WI#NNN = yours, explicitly.");
@@ -1042,6 +1079,11 @@ function main() {
   if (!wiRoot) {
     console.log("Error: .workitems/ not found. Run: workitem --init");
     process.exit(1);
+  }
+
+  // --upgrade covers every project of a monorepo, like --init repair
+  if (parsed.command === "upgrade") {
+    return handleUpgrade(parsed.flags, wiRoot);
   }
 
   // Resolve project-specific wiRoot for monorepo

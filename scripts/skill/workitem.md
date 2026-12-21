@@ -21,6 +21,7 @@ This table is the command reference: `SKILL.md` routes to these sections, and th
 | `--login` | Reserved for the portal; explains how identity is set until then | [WI Numbers and Identity](#wi-numbers-and-identity) |
 | `--assign <user> WI#NNN` / `--add-coworker <user> WI#NNN` / `--add-reviewer <user> WI#NNN` | Add a person to a WI with their next personal number (a v1.0.0 WI is upgraded to the v1.1.0 header first) | [People on a WI](#people-on-a-wi) |
 | `--unassign <user> WI#NNN` / `--reassign <from> <to> WI#NNN` | Remove a person (never the owner) / swap one person for another in the same role | [People on a WI](#people-on-a-wi) |
+| `--upgrade [--dry-run]` | Move every v1.0.0 WI to the v1.1.0 identity header (ledger synced first, each file linted, one `.workitems/` commit); `--dry-run` lists the changes and writes nothing. A monorepo upgrades every project | [Upgrading WIs to the identity header](#upgrading-wis-to-the-identity-header) |
 | `--next-id [title]` | Take the next WI number for a WI drafted in the terminal: writes the ledger's `created` row and prints line 1, the owner line and the schema to use. The number is spent even if the draft is dropped | [Ledger](#ledger) |
 | `<free text…>` | Ask "Did you mean a new WI?" — never auto-routed | [Free-Text Input](#free-text-input) |
 | `--project [name]` | Select the project in a monorepo | [Project Selection](#project-selection) |
@@ -987,3 +988,14 @@ Full examples: `templates/v1.1.0/example.md` (team) and `templates/v1.1.0/exampl
 - **Solo**: the owner's personal number repeats the project number (`[sanan] [WI#123] - [role: owner]`). No special grammar, and joining a team later needs no rewrite.
 - **References**: a bare `WI#NNN` anywhere in a file (prev/next, deferred, logs, text) is always a project number.
 - The header lists the people on the WI now; who joined or left, and when, is kept in the Logs table.
+
+### Upgrading WIs to the identity header
+
+v1.0.0 files keep working; upgrading gives them the identity header so personal numbers and people commands use them directly. `--version` and `--init` say how many v1.0.0 WIs a project has.
+
+1. **Preview:** `workitem --upgrade --dry-run` — lists, per file, `#NNN → WI#NNN`, the owner line it will get and the version change, and whether the ledger would be started or backfilled. Nothing is written.
+2. **Upgrade:** `workitem --upgrade` — needs a stored username (`--whoami --set`); syncs the [Ledger](#ledger) first, then for each v1.0.0 file: line 1 `#NNN` → `WI#NNN`, the owner line `[user] [WI#ppp] - [role: owner]` from the ledger's `created` row (solo: `ppp` = the project number), version `1.0.0` → `1.1.0`, and a Logs row. Nothing else in the file changes. Files that already have person lines are skipped, so running it twice changes nothing.
+3. **Safety:** every upgraded file is linted; a file that fails is put back as it was and reported. The ledger sync is committed on its own first (append-only, never rolled back); the upgraded files are then one `.workitems/` commit.
+4. **Roll back:** `git -C .workitems revert <the upgrade commit>` (the user runs it). The files return to v1.0.0 and the ledger keeps its rows, so `--lint` stays clean.
+
+A people command (`--assign` …) upgrades a single v1.0.0 WI the same way on its first change.

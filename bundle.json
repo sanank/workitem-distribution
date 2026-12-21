@@ -1,18 +1,18 @@
 {
   "name": "workitem",
-  "version": "1.7.0",
-  "commit": "773a165b87a433a2e5d3c032dc8f6f6cfc2e4af3",
-  "builtAt": "2026-12-21T11:59:05.737Z",
+  "version": "1.8.0",
+  "commit": "ec0cc635e6785976e71d9c993df74c220945bdf0",
+  "builtAt": "2026-12-21T12:47:42.363Z",
   "date": "2026-12-21",
-  "notes": "Team WI identity (Chapter 1): v1.1.0 WI header with people and personal numbers (WI#123 · [sanan] WI#007), read, linted and shown everywhere; your username stored per machine (--whoami --set, never your git name); WI numbers you type are personal by default (--team for the project number, --user <name>, --me), with an ambiguity guard; an append-only ledger (.workitems/ledger.jsonl) gives out project and personal numbers, never reused, backfilled by --init and checked by --lint; --next-id for terminal drafting; new WIs are written as v1.1.0 once a username and the ledger exist; --assign / --add-coworker / --add-reviewer / --unassign / --reassign change who is on a WI (a v1.0.0 WI is upgraded on the first change); connect shows people, their history and your own resume command",
+  "notes": "Upgrade existing WIs: workitem --upgrade moves every v1.0.0 WI to the v1.1.0 identity header (WI#NNN, the owner line from the ledger, version 1.1.0) after syncing the ledger; --upgrade --dry-run lists every change first; already-v1.1.0 files are skipped, every upgraded file is linted, and the upgrade is one .workitems commit (roll back with its git; the ledger keeps its own commit); --version and --init point out v1.0.0 files",
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "13868a853f00ad081d3da8b6ec2c74e4c6d3cdaa8fbb4c94f2f1f2cb83e28412"
+      "sha256": "2b34e952ae3980fe8af02f1338bea2af2975f7d0ae75dc720e74c12731895c94"
     },
     {
       "path": "scripts/cli.js",
-      "sha256": "5350bd4094713f7fd86f882d77ff34a8ff0788b73c377401956422584c7e6bac"
+      "sha256": "b86dfa6451b69cae53c749f22739da9aebefc826684413669d9335648adf67d3"
     },
     {
       "path": "scripts/commands/commit.js",
@@ -36,7 +36,7 @@
     },
     {
       "path": "scripts/commands/init.js",
-      "sha256": "383d03929663d32b42424d2cd55f052c0b386557a623af1f16840b185136f2d4"
+      "sha256": "683285d8ffd1b73e5cc534899f8fca95bb67588a461b3a4d6ecfe904bc799ac0"
     },
     {
       "path": "scripts/commands/people.js",
@@ -67,8 +67,12 @@
       "sha256": "d46be1c210a15968b0443375bbf0c65327329fd623c6de3a81e809ecd4b86e89"
     },
     {
+      "path": "scripts/commands/upgrade.js",
+      "sha256": "c462500256d28cc5325601fe22fd9521f7291c8a83b81869426d11bfdc34c1bf"
+    },
+    {
       "path": "scripts/commands/version.js",
-      "sha256": "4df2c3a0ce0ae2f5c321e41faa9409e21c21a6c4d7fbfecb6b004bd2ab5a6ffd"
+      "sha256": "fc54186fb30620f2fa6d1e7ff25a34689563d5a2337d23d329446cbfd990b83a"
     },
     {
       "path": "scripts/connect/client/app.js",
@@ -272,7 +276,7 @@
     },
     {
       "path": "scripts/skill/workitem.md",
-      "sha256": "448b44d1287fecc4ddd7ba6cf556e4d05200285eac39a546f555e5da0bb1be53"
+      "sha256": "e9f25c47bfcbb3bc1a90b5c5e9203fe60ec4d312b35ea97b69f948f08f07daf0"
     },
     {
       "path": "scripts/templates/v1.0.0/example.md",

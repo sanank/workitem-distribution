@@ -1,7 +1,7 @@
 ---
 name: workitem
 description: "Understand, plan, track, and implement features/tasks/bugs with structured guardrails"
-argument-hint: "[--new [title] | [--team|--me|--user <name>] WI#NNN | --whoami [--set <name>] | --assign|--add-coworker|--add-reviewer|--unassign <user> WI#NNN | --reassign <from> <to> WI#NNN | --next-id [title] | --work [WI#NNN] [--done] | --status [id|group] [--refresh] | --commit <id> [--message <msg>] | --lint [id] [--fix] | --group <WI#NNN> <name> | --revise | --rebase | --doc [name] [--kind <k>] | --doc --group <name> [slug...] | --doc --revise [selector...] | --doc --diff <slug> | --connect [--port <n>] [--list] [--stop] | --plan [<session>] [--confirm|--discard] | --init [--restrict <csv>] [--unrestrict <csv>] [--name <name>] | --project <name> | --feedback [--wi <id>] | --summary | --tools | --version | --update [--check | --to <v> | --rollback] | --test [id]]"
+argument-hint: "[--new [title] | [--team|--me|--user <name>] WI#NNN | --whoami [--set <name>] | --assign|--add-coworker|--add-reviewer|--unassign <user> WI#NNN | --reassign <from> <to> WI#NNN | --next-id [title] | --upgrade [--dry-run] | --work [WI#NNN] [--done] | --status [id|group] [--refresh] | --commit <id> [--message <msg>] | --lint [id] [--fix] | --group <WI#NNN> <name> | --revise | --rebase | --doc [name] [--kind <k>] | --doc --group <name> [slug...] | --doc --revise [selector...] | --doc --diff <slug> | --connect [--port <n>] [--list] [--stop] | --plan [<session>] [--confirm|--discard] | --init [--restrict <csv>] [--unrestrict <csv>] [--name <name>] | --project <name> | --feedback [--wi <id>] | --summary | --tools | --version | --update [--check | --to <v> | --rollback] | --test [id]]"
 allowed-tools:
   # Tool scripts
   - Bash(node *)
@@ -75,6 +75,7 @@ Parse `$ARGUMENTS` and route by the **first** argument:
 | `--whoami [--set <name>]` / `--login` | § WI Numbers and Identity |
 | `--assign` / `--add-coworker` / `--add-reviewer` / `--unassign <user> WI#NNN`, `--reassign <from> <to> WI#NNN` | § People on a WI |
 | `--next-id [title]` | § Ledger |
+| `--upgrade [--dry-run]` | § Upgrading WIs to the identity header |
 
 Exact flags for every command: § Commands.
 
