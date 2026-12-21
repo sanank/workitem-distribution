@@ -5,7 +5,7 @@
  *   - WI lookup by ID (glob-based)
  *   - WI status reading
  *   - WI listing with filters
- *   - meta.json counter management
+ *   - number allocation (delegates to utils/ledger.js; meta.json counter is derived)
  *   - todos.json management
  *
  * Usage:
@@ -44,20 +44,17 @@ function writeMeta(wiRoot, meta) {
   fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2));
 }
 
-function getNextId(wiRoot) {
-  const meta = readMeta(wiRoot);
-  if (!meta) {
+// Numbers come from the ledger (utils/ledger.js); meta.json's counter is derived.
+function getNextId(wiRoot, identity = null) {
+  if (!readMeta(wiRoot)) {
     throw new Error(`meta.json not found in ${wiRoot}. Run --init first.`);
   }
-  meta.counter = (meta.counter || 0) + 1;
-  writeMeta(wiRoot, meta);
-  return meta.counter;
+  return require("./ledger").allocate(wiRoot, identity).project;
 }
 
 function peekNextId(wiRoot) {
-  const meta = readMeta(wiRoot);
-  if (!meta) return null;
-  return (meta.counter || 0) + 1;
+  if (!readMeta(wiRoot)) return null;
+  return require("./ledger").peekProjectNumber(wiRoot);
 }
 
 // --- WI Lookup ---
@@ -160,6 +157,7 @@ function readWIStatus(wiFilePath, options = {}) {
 
   const result = {
     id: header.id,
+    people: peopleFromHeader(header),
     title: header.title,
     type: header.type,
     datetime: header.datetime,
@@ -180,6 +178,27 @@ function readWIStatus(wiFilePath, options = {}) {
   }
 
   return result;
+}
+
+/** The v1.1.0 person lines as plain data ([] for a v1.0.0 file). */
+function peopleFromHeader(header) {
+  return (header.people || []).map((p) => {
+    const { role = null, since = null, ...rest } = p.meta || {};
+    const person = { user: p.user, number: p.number, role, since };
+    if (Object.keys(rest).length) person.meta = rest;
+    return person;
+  });
+}
+
+/**
+ * How a WI is named in output: the project number, and for a v1.1.0 file the
+ * owner's personal number too — "WI#123 · [sanan] WI#007". Works on a
+ * readWIStatus result or a status.json entry.
+ */
+function formatWIRef(s) {
+  const n = String((s && s.id) || "").replace(/^(WI)?#/, "");
+  const owner = ((s && s.people) || []).find((p) => p.role === "owner");
+  return owner && owner.number ? `WI#${n} · [${owner.user}] WI#${owner.number}` : `WI#${n}`;
 }
 
 // --- WI Listing ---
@@ -353,6 +372,7 @@ function statusEntryFromWI(wiFilePath) {
     id: s.id,
     title: s.title,
     type: s.type,
+    people: s.people || [],
     status: s.status,
     progress: s.progress,
     file: wiFilePath,
@@ -594,7 +614,7 @@ if (require.main === module) {
         console.log("Usage: wi-utils next-id <wi-root>");
         process.exit(1);
       }
-      const id = getNextId(path.resolve(wiRoot));
+      const id = getNextId(path.resolve(wiRoot), require("./identity").readIdentity());
       console.log(id);
       break;
     }
@@ -641,11 +661,14 @@ if (require.main === module) {
 }
 
 module.exports = {
+  formatWIRef,
+  peopleFromHeader,
   readMeta,
   writeMeta,
   getNextId,
   peekNextId,
   lookupWI,
+  listDateFolders,
   readWIStatus,
   listWIs,
   readTodos,

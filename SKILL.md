@@ -1,7 +1,7 @@
 ---
 name: workitem
 description: "Understand, plan, track, and implement features/tasks/bugs with structured guardrails"
-argument-hint: "[--new [title] | WI#NNN | --work [WI#NNN] [--done] | --status [id|group] [--refresh] | --commit <id> [--message <msg>] | --lint [id] [--fix] | --group <WI#NNN> <name> | --revise | --rebase | --doc [name] [--kind <k>] | --doc --group <name> [slug...] | --doc --revise [selector...] | --doc --diff <slug> | --connect [--port <n>] [--list] [--stop] | --plan [<session>] [--confirm|--discard] | --init [--restrict <csv>] [--unrestrict <csv>] [--name <name>] | --project <name> | --feedback [--wi <id>] | --summary | --tools | --version | --update [--check | --to <v> | --rollback] | --test [id]]"
+argument-hint: "[--new [title] | [--team|--me|--user <name>] WI#NNN | --whoami [--set <name>] | --assign|--add-coworker|--add-reviewer|--unassign <user> WI#NNN | --reassign <from> <to> WI#NNN | --next-id [title] | --work [WI#NNN] [--done] | --status [id|group] [--refresh] | --commit <id> [--message <msg>] | --lint [id] [--fix] | --group <WI#NNN> <name> | --revise | --rebase | --doc [name] [--kind <k>] | --doc --group <name> [slug...] | --doc --revise [selector...] | --doc --diff <slug> | --connect [--port <n>] [--list] [--stop] | --plan [<session>] [--confirm|--discard] | --init [--restrict <csv>] [--unrestrict <csv>] [--name <name>] | --project <name> | --feedback [--wi <id>] | --summary | --tools | --version | --update [--check | --to <v> | --rollback] | --test [id]]"
 allowed-tools:
   # Tool scripts
   - Bash(node *)
@@ -51,6 +51,7 @@ Parse `$ARGUMENTS` and route by the **first** argument:
 | --- | --- |
 | `--new [title]` | § New Workitem (planning gate: § Guardrail 6: No Implementation Without a Workitem) |
 | `WI#NNN` or `NNN` — **the only argument** (`WI006` without `#` is free text) | § Resume Workitem |
+| `--team WI#NNN` / `--me WI#NNN` / `--user <name> WI#NNN` — nothing else | § Resume Workitem |
 | Free text (first word is not a `--flag`, not a lone WI token) | § Free-Text Input — ask "Did you mean a new WI?"; never auto-route |
 | _(empty)_ | Show the command help (§ Commands) and suggest `--new [title]`. Never enter planning implicitly |
 | `--work [WI#NNN] [--done]` | § Guard |
@@ -71,6 +72,9 @@ Parse `$ARGUMENTS` and route by the **first** argument:
 | `--version [--list \| --current]` | § Version Management |
 | `--update [--check \| --to <v> \| --rollback]` | § Update — run `--update --check` first and ask before installing (it changes `~/.claude/skills/`) |
 | `--test [id]` | § Test Workitem |
+| `--whoami [--set <name>]` / `--login` | § WI Numbers and Identity |
+| `--assign` / `--add-coworker` / `--add-reviewer` / `--unassign <user> WI#NNN`, `--reassign <from> <to> WI#NNN` | § People on a WI |
+| `--next-id [title]` | § Ledger |
 
 Exact flags for every command: § Commands.
 
@@ -96,3 +100,4 @@ Run commands as `node "$TOOL_DIR/cli.js" <args>`. A WI file can be linted direct
 4. **Modes** — Planning, Debate, Drafting, Review, Implementation (`--work WI#NNN` first), Validation, Closure (`--work --done`). Details: § Modes.
 5. **Connect** — the server is shared by all projects and stops itself; do not run `--connect --stop` unless the user asks. Details: § Connect.
 6. **Docs** — learn the subject fresh from current sources, never from memory; every claim traces to a Sources row. Details: § Knowledge Base.
+7. **WI numbers** — a number the user types is their personal number: resolve it once (`workitem WI#NNN`), then pass `--team` with the project number on every command. Details: § WI Numbers and Identity.

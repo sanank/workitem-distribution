@@ -96,6 +96,25 @@ function workitems(ctx) {
     .sort((a, b) => Number(b.id) - Number(a.id));
 }
 
+/**
+ * The WI page's people extras: the change history from the ledger, and the
+ * resume command for whoever is looking (the stored username): their own
+ * personal number when they are on the WI, else the project number with --team.
+ */
+function peopleInfo(ctx, wid, people) {
+  const { readLedger } = require("../../utils/ledger");
+  const viewer = (require("../../utils/identity").readIdentity() || {}).username || null;
+  const n = Number(wid);
+  const history = readLedger(ctx.wiRoot)
+    .events.filter((e) => Number(String(e.wi).replace(/\D/g, "")) === n)
+    .map(({ event, user, personal, by, at }) => ({ event, user, personal, by, at }));
+  const mine = viewer && people.find((p) => p.user === viewer);
+  const pad = (x) => String(x).padStart(3, "0");
+  // Solo files (no person lines) and no ledger: personal = project number, the plain form works
+  const resumeCommand = mine ? `/workitem WI#${pad(Number(mine.number))}` : people.length ? `/workitem --team WI#${pad(n)}` : `/workitem WI#${pad(n)}`;
+  return { history, viewer, resumeCommand };
+}
+
 function workitem(ctx, id) {
   const matches = lookupWI(ctx.wiRoot, id);
   if (matches.length === 0) return null;
@@ -126,6 +145,7 @@ function workitem(ctx, id) {
     groups,
     todos,
     structure: parseStructure(content),
+    ...peopleInfo(ctx, wid, status.people || []),
     updated: fs.statSync(file).mtime.toISOString(),
     file: rel(ctx.wiRoot, file),
     absPath: path.resolve(file),

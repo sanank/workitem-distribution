@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Workitem Document Schema v1.1.0",
+  "description": "Defines the structural rules for a workitem markdown document. v1.1.0 adds the identity header (project number WI#NNN and person lines); everything below the header is unchanged from v1.0.0.",
+  "version": "1.1.0",
+
+  "header": {
+    "description": "Top section of the WI document before the first ## heading",
+    "fields": {
+      "id": {
+        "pattern": "^WI#\\d+$",
+        "required": true,
+        "description": "Project number WI#NNN: sequential per project, given at creation, never changed or reused. A bare WI#NNN anywhere in the file is always a project number."
+      },
+      "people": {
+        "required": true,
+        "min": 1,
+        "line_pattern": "^\\[([A-Za-z0-9][A-Za-z0-9._-]*)\\] \\[WI#(\\d+)\\] - \\[(.+)\\]$",
+        "description": "One person line per person currently on the WI: [username] [WI#personal-number] - [key: value | ...]. username is the portal username (never git user.name); the personal number is that person's own number in this project and only has meaning together with the username.",
+        "meta": {
+          "separator": " | ",
+          "pair_pattern": "^([a-z][a-z0-9-]*): (.+)$",
+          "keys": {
+            "role": { "required": true, "enum": ["owner", "assignee", "co-worker", "reviewer"] },
+            "since": { "required": false, "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Day the person joined the WI; the owner's defaults to the WI's creation date" }
+          },
+          "unknown_keys": "allowed and kept (forward compatibility)"
+        },
+        "rules": {
+          "one_owner": "Exactly one person has role owner",
+          "owner_first": "The owner is the first person line",
+          "unique_users": "Each username appears at most once",
+          "role_order": "After the owner: assignees, then co-workers, then reviewers",
+          "solo": "In a solo project the owner's personal number repeats the project number; no special grammar"
+        }
+      },
+      "datetime": {
+        "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} IST$",
+        "required": true,
+        "description": "Creation datetime in IST"
+      },
+      "type": {
+        "pattern": "^\\[(feature|workitem|bug|spike)\\]$",
+        "required": true,
+        "description": "WI type"
+      },
+      "nav_links": {
+        "prev_pattern": "^\\[prev: WI#\\d+\\]$",
+        "next_pattern": "^\\[next: WI#\\d+\\]$",
+        "required": false,
+        "description": "Navigation links — only present if applicable"
+      },
+      "schema_version": {
+        "pattern": "^\\d+\\.\\d+\\.\\d+$",
+        "required": true,
+        "description": "Schema version in semver format"
+      },
+      "deferred_from": {
+        "pattern": "^\\[deferred-from: WI#\\d+\\]$",
+        "required": false,
+        "description": "Only present if WI was created from deferral"
+      },
+      "deferred_to": {
+        "pattern": "^\\[deferred-to: (WI#\\d+)(, WI#\\d+)*\\]$",
+        "required": false,
+        "description": "Only present if tasks were deferred from this WI"
+      },
+      "references": {
+        "pattern": "^\\[.+\\]\\(.+\\)$",
+        "required": false,
+        "description": "Markdown links to external docs, figma, specs"
+      },
+      "title": {
+        "required": true,
+        "description": "Plain text title on its own line"
+      },
+      "summary": {
+        "pattern": "^> .+",
+        "required": true,
+        "description": "Blockquote summary — concise objective statement"
+      }
+    },
+    "order": [
+      "id",
+      "people",
+      "datetime",
+      "type",
+      "nav_links",
+      "schema_version",
+      "deferred_from",
+      "deferred_to",
+      "references",
+      "title",
+      "summary"
+    ]
+  },
+
+  "sections": {
+    "description": "Required and optional ## sections in order",
+    "required": ["Workitems", "Completion Checks", "Logs", "Completion Note"],
+    "optional_patterns": ["Dependency Table", "Annexure/.+"],
+    "wi_level_annexures": {
+      "Annexure/Task Description": "User's task description stored verbatim (each line prefixed with '> '). Placed first among annexures. Exempt from the annexure-tag pairing rule."
+    },
+    "order": [
+      "Workitems",
+      "Dependency Table",
+      "Annexure/*",
+      "Completion Checks",
+      "Logs",
+      "Completion Note"
+    ]
+  },
+
+  "workitems": {
+    "description": "Rules for the Workitems section",
+    "hierarchy": {
+      "work-item": {
+        "level": 1,
+        "numbering": "N",
+        "max_per_file": 7,
+        "min_per_file": 1
+      },
+      "sub-workitem": {
+        "level": 2,
+        "numbering": "N.N",
+        "max_per_parent": 5,
+        "min_per_parent": 1
+      },
+      "task": {
+        "level": 3,
+        "numbering": "N.N.N",
+        "max_per_parent": 3,
+        "min_per_parent": 1
+      }
+    },
+    "item": {
+      "anchor": {
+        "pattern": "<a id=\"wi-{dotted-dashed}\"></a>",
+        "required": true,
+        "description": "Anchor ID with dashes replacing dots"
+      },
+      "checkbox": {
+        "pattern": "^- \\[([ x])\\] \\d+(\\.\\d+)* .+$",
+        "required": true,
+        "description": "Markdown checkbox with dotted number and description"
+      },
+      "metadata": {
+        "pattern": "^  &nbsp;&nbsp;`kind: (work-item|sub-workitem|task)` \\| `priority: (high|medium|low)`",
+        "required": true,
+        "description": "Inline metadata with kind and priority"
+      },
+      "optional_tags": {
+        "dependent": {
+          "pattern": "\\| `dependent`",
+          "rule": "Present ONLY if item appears in Dependency Table"
+        },
+        "annexure": {
+          "pattern": "\\| `annexure`",
+          "rule": "Present ONLY if item links to an Annexure section"
+        }
+      }
+    }
+  },
+
+  "dependency_table": {
+    "description": "Rules for the Dependency Table section",
+    "columns": ["Work Item", "Depends on Work Items"],
+    "rules": {
+      "only_dependent_items": "Only items with dependencies appear as rows",
+      "valid_references": "All referenced items must exist in Workitems section",
+      "no_orphans": "No rows referencing deleted/non-existent items",
+      "no_circular": "No circular dependency chains",
+      "anchor_links": "References use anchor format [N.N](#wi-n-n)"
+    }
+  },
+
+  "logs": {
+    "description": "Rules for the Logs section",
+    "columns": ["Date & Time (IST)", "Summary"],
+    "datetime_pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}$",
+    "rules": {
+      "chronological": "Entries must be in chronological order",
+      "wi_level_events": "Log work-item level events, not individual tasks"
+    }
+  },
+
+  "completion_checks": {
+    "description": "Plain checkboxes for validation gates",
+    "item_pattern": "^- \\[([ x])\\] .+$"
+  },
+
+  "completion_note": {
+    "description": "Free-form text section for closure notes",
+    "required_for_status": "complete"
+  }
+}

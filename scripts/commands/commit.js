@@ -39,6 +39,7 @@ function log(msg) {
 // Aux files that may auto-commit silently (no WI markdown here)
 const AUX_FILES = [
   "meta.json",
+  "ledger.jsonl",
   "todos.json",
   "group.json",
   "status.json",

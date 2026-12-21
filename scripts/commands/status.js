@@ -23,6 +23,7 @@ const {
   getWIsInGroup,
   getGroupsForWI,
   normalizeWIKey,
+  formatWIRef,
 } = require("../utils/wi-utils");
 
 // --- Helpers ---
@@ -67,7 +68,8 @@ function renderTable(rows) {
     return;
   }
 
-  const widths = { id: 7, type: 10, status: 12, progress: 8, title: 50 };
+  // The ID column holds "WI#123" or, for v1.1.0 WIs, "WI#123 · [sanan] WI#007"
+  const widths = { id: Math.max(7, ...rows.map((r) => formatWIRef(r).length + 1)), type: 10, status: 12, progress: 8, title: 50 };
   const header =
     padRight("ID", widths.id) + "  " +
     padRight("Type", widths.type) + "  " +
@@ -79,7 +81,7 @@ function renderTable(rows) {
 
   for (const r of rows) {
     console.log(
-      padRight(r.id || "?", widths.id) + "  " +
+      padRight(r.id ? formatWIRef(r) : "?", widths.id) + "  " +
       padRight((r.type || "").replace(/^\[|\]$/g, ""), widths.type) + "  " +
       padRight(r.status || "?", widths.status) + "  " +
       padRight(progressStr(r.progress), widths.progress) + "  " +
@@ -132,13 +134,16 @@ function showDetail(wiRoot, wiId) {
   const s = readWIStatus(wiFile, { verbose: true });
 
   console.log("=".repeat(60));
-  console.log(`  ${s.id}  ${s.title}`);
+  console.log(`  ${formatWIRef(s)}  ${s.title}`);
   console.log("=".repeat(60));
   console.log(`  Type:     ${s.type}`);
   console.log(`  Created:  ${s.datetime}`);
   console.log(`  Status:   ${s.status}`);
   console.log(`  Progress: ${progressStr(s.progress)} items, ${s.progress.workItems.completed}/${s.progress.workItems.total} work-items`);
   console.log(`  Checks:   ${s.progress.completionChecks.done}/${s.progress.completionChecks.total}`);
+  if (s.people && s.people.length > 0) {
+    console.log(`  People:   ${s.people.map((p) => `[${p.user}] WI#${p.number} ${p.role || "?"}${p.since ? ` since ${p.since}` : ""}`).join("\n            ")}`);
+  }
 
   // Groups this WI belongs to
   const groups = getGroupsForWI(wiRoot, s.id.replace(/^#/, ""));

@@ -113,9 +113,19 @@ function parseArgs(argv) {
   const args = argv.slice(2);
   const parsed = { command: null, flags: {}, positional: [] };
 
-  // Resume ONLY when the entire input is a single WI token: "WI#42" or "42".
+  // Resume ONLY when the entire input is a single WI token: "WI#42" or "42" —
+  // optionally with one number scope (--team | --me | --user <name>) before it.
   // Anything else that starts with a non-flag word is free text — nothing in it
   // (numbers, "--status", ...) is allowed to drive routing.
+  const WI_TOKEN = /^(WI#)?\d+$/i;
+  const scopeLen = args[0] === "--team" || args[0] === "--me" ? 1 : args[0] === "--user" && args[1] && !args[1].startsWith("-") ? 2 : 0;
+  if (scopeLen && args.length === scopeLen + 1 && WI_TOKEN.test(args[scopeLen])) {
+    parsed.command = "resume";
+    parsed.flags.wiId = args[scopeLen].replace(/^WI#/i, "");
+    if (scopeLen === 2) parsed.flags.user = args[1];
+    else parsed.flags[args[0].slice(2)] = true;
+    return parsed;
+  }
   if (args.length > 0 && !args[0].startsWith("-")) {
     if (args.length === 1 && /^(WI#)?\d+$/i.test(args[0])) {
       parsed.command = "resume";
@@ -259,6 +269,36 @@ function parseArgs(argv) {
     } else if (arg === "--work") {
       parsed.command = "work";
       if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.wiId = args[++i].replace(/^WI#/i, "");
+    } else if (arg === "--team") {
+      parsed.flags.team = true;
+    } else if (arg === "--me") {
+      parsed.flags.me = true;
+    } else if (arg === "--user") {
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.user = args[++i];
+      else parsed.flags.userError = "Usage: --user <username> WI#NNN";
+    } else if (arg === "--whoami") {
+      parsed.command = "whoami";
+    } else if (arg === "--set") {
+      parsed.flags.set = i + 1 < args.length && !args[i + 1].startsWith("-") ? args[++i] : "";
+    } else if (arg === "--login") {
+      parsed.command = "login";
+    } else if (arg === "--assign" || arg === "--add-coworker" || arg === "--add-reviewer" || arg === "--unassign") {
+      parsed.command = "people";
+      parsed.flags.peopleAction = arg.slice(2);
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.person = args[++i];
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.wiId = args[++i];
+    } else if (arg === "--reassign") {
+      parsed.command = "people";
+      parsed.flags.peopleAction = "reassign";
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.from = args[++i];
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.to = args[++i];
+      if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.wiId = args[++i];
+    } else if (arg === "--next-id") {
+      parsed.command = "next-id";
+      const words = [];
+      while (i + 1 < args.length && !args[i + 1].startsWith("-")) words.push(args[++i]);
+      const title = normalizeTitle(words.join(" "));
+      if (title) parsed.flags.title = title;
     } else if (arg === "--done") {
       parsed.flags.done = true;
     } else if (arg === "--unguard") {
@@ -457,7 +497,72 @@ function handleLint(flags, wiRoot) {
     if (result.exitCode === 2) hasErrors = true;
   }
 
+  // Project-wide: the ledger against the files (only once the ledger exists)
+  if (!flags.wiId && !flags.directFiles) {
+    const { checkLedger } = require("./utils/ledger");
+    const r = checkLedger(wiRoot);
+    if (!r.skipped) {
+      console.log("Checking ledger.jsonl against the WI files...");
+      for (const m of r.errors) console.log(`[error]  ${m}`);
+      for (const m of r.warnings) console.log(`[warn]   ${m}`);
+      console.log(r.errors.length ? `\nLedger: ${r.errors.length} error(s)` : "\nLedger: consistent");
+      if (r.errors.length) hasErrors = true;
+    }
+  }
+
   process.exit(hasErrors ? 2 : 0);
+}
+
+/** --assign / --add-coworker / --add-reviewer / --unassign <user> WI#NNN, --reassign <from> <to> WI#NNN */
+function handlePeople(flags, wiRoot) {
+  const a = flags.peopleAction;
+  const usage = a === "reassign" ? "Usage: workitem --reassign <from> <to> WI#NNN" : `Usage: workitem --${a} <user> WI#NNN`;
+  if (!flags.wiId || (a === "reassign" ? !flags.from || !flags.to : !flags.person)) {
+    console.log(usage);
+    process.exit(1);
+  }
+  const { changePeople, PeopleError } = require("./commands/people");
+  try {
+    const r = changePeople(wiRoot, a, { wiId: flags.wiId, user: flags.person, from: flags.from, to: flags.to });
+    if (r.upgraded) console.log(`${r.wi} upgraded to the v1.1.0 identity header.`);
+    console.log(`${r.wi}: ${r.summary}`);
+    if (r.commit && r.commit.committed) console.log("Committed to the .workitems/ git (WI file + ledger).");
+  } catch (e) {
+    if (!(e instanceof PeopleError)) throw e;
+    console.log(`Error: ${e.message}`);
+    process.exit(1);
+  }
+}
+
+/**
+ * --next-id [title]: take the next WI number for a WI being drafted in the terminal.
+ * Writes the ledger's `created` row (when the project has a ledger) and prints the
+ * header lines to use. The number is spent even if the draft is abandoned.
+ */
+function handleNextId(flags, wiRoot) {
+  const { allocate } = require("./utils/ledger");
+  const { generateWIFileName } = require("./utils/wi-utils");
+  const identity = require("./utils/identity");
+  let a;
+  try {
+    a = allocate(wiRoot, identity.readIdentity());
+  } catch (e) {
+    console.log(`Error: ${e.message}`);
+    process.exit(1);
+  }
+  const pad = (n) => String(n).padStart(3, "0");
+  if (a.v110) {
+    console.log(`Allocated WI#${pad(a.project)} · [${a.user}] WI#${pad(a.personal)}  (ledger: created)`);
+    console.log(`  Line 1:      WI#${pad(a.project)}`);
+    console.log(`  Owner line:  [${a.user}] [WI#${pad(a.personal)}] - [role: owner]`);
+    console.log("  Schema:      1.1.0  (templates/v1.1.0/workitem.md)");
+  } else {
+    console.log(`Allocated #${pad(a.project)}`);
+    console.log(`  Line 1:      #${pad(a.project)}`);
+    console.log("  Schema:      1.0.0  (templates/v1.0.0/workitem.md)");
+    console.log(identity.readIdentity() ? "  No ledger yet: run workitem --init to start it; later WIs are written as v1.1.0." : "  No username stored: " + identity.SET_HINT);
+  }
+  console.log(`  File:        ${flags.title ? generateWIFileName(a.project, flags.title) : `${pad(a.project)}_<slug>.md`}`);
 }
 
 function handleGroup(flags, wiRoot) {
@@ -557,7 +662,7 @@ function handleResume(flags, wiRoot) {
   }
 
   const status = readWIStatus(matches[0]);
-  console.log(`Resuming: ${status.id} — ${status.title}`);
+  console.log(`Resuming: ${require("./utils/wi-utils").formatWIRef(status)} — ${status.title}`);
   console.log(`Status: ${status.status}`);
   console.log(`Progress: ${status.progress.items.completed}/${status.progress.items.total} items`);
   console.log(`File: ${matches[0]}`);
@@ -701,6 +806,8 @@ function handleNew(flags, wiRoot) {
   const { peekNextId, generateWIFileName } = require("./utils/wi-utils");
 
   console.log("Entering planning mode for a new workitem...\n");
+  const identity = require("./utils/identity");
+  if (!identity.readIdentity()) console.log("No username is stored yet (needed for personal WI numbers). " + identity.SET_HINT + "\n");
 
   if (flags.title) {
     console.log(`Title: ${flags.title}`);
@@ -756,7 +863,137 @@ function handleEnter() {
   console.log("  --lint [id] [--fix]             Validate WI structure");
   console.log("  --test [id]                     Run tests for a WI");
   console.log("  --tools                         Manage project tools");
-  console.log("  WI#NNN                          Resume a workitem");
+  console.log("  WI#NNN                          Resume a workitem (your personal number, see below)");
+  console.log("  --whoami [--set <name>]         Show / set your username (stored per machine)");
+  console.log("  --login                         Reserved for the portal; explains how identity is set");
+  console.log("  --next-id [title]               Take the next WI number for a draft (writes the ledger row)");
+  console.log("  --assign | --add-coworker | --add-reviewer | --unassign <user> WI#NNN   Change who is on a WI");
+  console.log("  --reassign <from> <to> WI#NNN   Swap one person for another, same role");
+  console.log("");
+  console.log("WI numbers: WI#NNN = your personal number (falls back to the project number);");
+  console.log("  --team WI#NNN = the project number; --user <name> WI#NNN = that person's; --me WI#NNN = yours, explicitly.");
+}
+
+/** --whoami: show the stored username; --whoami --set <name>: store it. A human at a terminal is asked once. */
+function handleWhoami(flags) {
+  const identity = require("./utils/identity");
+  const store = (name) => {
+    try {
+      const d = identity.setIdentity(name);
+      console.log(`Username set: ${d.username}  (${identity.identityPath()})`);
+    } catch (e) {
+      console.log(`Error: ${e.message}`);
+      process.exitCode = 1;
+    }
+  };
+  if (flags.set !== undefined) return store(flags.set);
+  const d = identity.readIdentity();
+  if (d) {
+    console.log(`You are: ${d.username}${d.userId ? ` (portal id ${d.userId})` : ""}  (${identity.identityPath()})`);
+    return;
+  }
+  if (!process.stdin.isTTY) {
+    console.log("No username is stored. " + identity.SET_HINT);
+    return;
+  }
+  const rl = require("readline").createInterface({ input: process.stdin, output: process.stdout });
+  rl.question("Your portal username (not your git name): ", (answer) => {
+    rl.close();
+    store(answer);
+  });
+}
+
+/** --login is reserved for the portal (Chapter 5). */
+function handleLogin() {
+  console.log("--login is reserved for the workitem portal, which does not exist yet.");
+  console.log("Until then your identity is the username stored on this machine:");
+  console.log("  workitem --whoami                show it");
+  console.log("  workitem --whoami --set <name>   set it (the username you will have on the portal)");
+}
+
+// Commands that take a typed WI number, and whether they change things
+const WI_TARGETS = {
+  resume: { key: "wiId", write: false },
+  status: { key: "target", write: false },
+  lint: { key: "wiId", write: false },
+  test: { key: "wiId", write: false },
+  work: { key: "wiId", write: true },
+  commit: { key: "wiId", write: true },
+  group: { key: "wiId", write: true },
+  people: { key: "wiId", write: true },
+};
+
+/**
+ * Turn the typed WI number into the project number (utils/resolve.js) before the
+ * command runs. Prints both numbers when they differ, the fallback note, or both
+ * matches of an ambiguous number. Returns false when the command must not run.
+ */
+function resolveTarget(parsed, wiRoot) {
+  const f = parsed.flags;
+  if (f.userError) {
+    console.log(f.userError);
+    process.exit(1);
+  }
+  const { numOf, resolveWI, projectIdOf } = require("./utils/resolve");
+  const t = WI_TARGETS[parsed.command];
+  const typed = t && f[t.key];
+  if (!typed || numOf(typed) == null) {
+    // --status <group>, --work --done, --lint (all): nothing to resolve
+    if (f.team || f.me || f.user) {
+      console.log("--team, --me and --user go with a WI number, e.g. --team WI#042.");
+      process.exit(1);
+    }
+    return true;
+  }
+  const { readWIStatus, formatWIRef } = require("./utils/wi-utils");
+  const identity = require("./utils/identity").readIdentity();
+  const write = t.write || (parsed.command === "lint" && !!f.fix);
+  const r = resolveWI(wiRoot, typed, { team: f.team, me: f.me, user: f.user, identity, write });
+
+  // "WI#042 · [ana] WI#009" — the resolved person's number, else the owner's
+  const refOf = (file) => {
+    const st = readWIStatus(file);
+    const p = r.user && (st.people || []).find((x) => x.user === r.user);
+    return p && p.number ? `WI#${String(st.id).replace(/^(WI)?#/, "")} · [${p.user}] WI#${p.number}` : formatWIRef(st);
+  };
+  const line = (file) => `${refOf(file)} — ${readWIStatus(file).title}`;
+
+  if (r.error) {
+    console.log(r.ambiguous ? r.error : `Error: ${r.error}`);
+    if (r.ambiguous) {
+      console.log(`  --me:   ${r.ambiguous.personal.map(line).join("; ")}`);
+      console.log(`  --team: ${r.ambiguous.team.map(line).join("; ")}`);
+    }
+    process.exit(1);
+  }
+  if (r.note) console.log(r.note);
+
+  if (r.ambiguous) {
+    // a read command: show both
+    console.log(`WI#${String(r.number).padStart(3, "0")} matches two WIs (add --me or --team to pick one):`);
+    console.log(`  yours (--me):           ${r.ambiguous.personal.map(line).join("; ")}`);
+    console.log(`  the project's (--team): ${r.ambiguous.team.map(line).join("; ")}`);
+    if (parsed.command === "status") {
+      const { status } = require("./commands/status");
+      for (const file of r.files) {
+        console.log("");
+        status(wiRoot, { ...f, target: projectIdOf(file) });
+      }
+    }
+    return false;
+  }
+
+  if (!r.files.length) {
+    f[t.key] = String(r.number); // the command says "not found"
+    return true;
+  }
+  if (r.files.length > 1) return true; // duplicate project numbers: the command lists them
+  const pid = projectIdOf(r.files[0]);
+  if (r.scope === "personal" && (parseInt(pid, 10) !== r.number || r.user !== (identity && identity.username))) {
+    console.log(`Resolved: ${refOf(r.files[0])}`);
+  }
+  f[t.key] = pid;
+  return true;
 }
 
 // --- Main ---
@@ -768,7 +1005,10 @@ function main() {
 
   // Commands that don't need wiRoot
   if (parsed.command === "init") {
-    return handleInit(parsed.flags);
+    handleInit(parsed.flags);
+    const identity = require("./utils/identity");
+    if (!identity.readIdentity()) console.log("\nNo username is stored yet. " + identity.SET_HINT);
+    return;
   }
   // connect serves every registered project; it resolves the project(s) itself
   if (parsed.command === "connect") {
@@ -776,6 +1016,13 @@ function main() {
   }
   if (parsed.command === "version") {
     return handleVersion(parsed.flags);
+  }
+  // identity is per machine, not per project
+  if (parsed.command === "whoami") {
+    return handleWhoami(parsed.flags);
+  }
+  if (parsed.command === "login") {
+    return handleLogin();
   }
   // update works on the installed skill, not on a project
   if (parsed.command === "update") {
@@ -817,6 +1064,8 @@ function main() {
     }
   }
 
+  if (!resolveTarget(parsed, effectiveWiRoot)) return;
+
   switch (parsed.command) {
     case "commit":
       return handleCommit(parsed.flags, effectiveWiRoot);
@@ -853,6 +1102,10 @@ function main() {
       break;
     case "new":
       return handleNew(parsed.flags, effectiveWiRoot);
+    case "next-id":
+      return handleNextId(parsed.flags, effectiveWiRoot);
+    case "people":
+      return handlePeople(parsed.flags, effectiveWiRoot);
     case "freetext":
       return handleFreeText(parsed.flags);
     case "enter":

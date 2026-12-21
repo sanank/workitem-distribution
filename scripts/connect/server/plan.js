@@ -22,7 +22,9 @@ const path = require("path");
 const { execSync } = require("child_process");
 const { lint, fix, parseHeader } = require("../../lint/v1.0.0/linter");
 const { parseStructure } = require("./wi-structure");
-const { getNextId, peekNextId, readMeta, writeMeta, generateWIFileName, ensureDateFolder, formatDateTime, readRestrictedBranches, addToGroup, upsertStatusEntry, appendLogRow } = require("../../utils/wi-utils");
+const { allocate, applyNumbers, writesV110 } = require("../../utils/ledger");
+const { readIdentity } = require("../../utils/identity");
+const { peekNextId, generateWIFileName, ensureDateFolder, formatDateTime, readRestrictedBranches, addToGroup, upsertStatusEntry, appendLogRow } = require("../../utils/wi-utils");
 const { commitPaths } = require("../../commands/commit");
 const { chat } = require("./chat");
 const { TOOL_DIR } = require("./tool");
@@ -198,8 +200,11 @@ function getSession(ctx, id) {
 
 function planningPrompt(ctx, s, dir) {
   const spec = path.join(TOOL_DIR, "skill", "workitem.md");
-  const template = path.join(TOOL_DIR, "templates", "v1.0.0", "workitem.md");
-  const example = path.join(TOOL_DIR, "templates", "v1.0.0", "example.md");
+  const identity = readIdentity();
+  const v110 = writesV110(ctx.wiRoot, identity);
+  const schema = v110 ? "v1.1.0" : "v1.0.0";
+  const template = path.join(TOOL_DIR, "templates", schema, "workitem.md");
+  const example = path.join(TOOL_DIR, "templates", schema, v110 ? "example-solo.md" : "example.md");
   return [
     "You are planning a new workitem (WI) with the user in the Workitem `connect` web view. Follow the Workitem method: Plan → Debate → Draft → Review. The user confirms in the page; you never create real WI files.",
     "",
@@ -220,13 +225,16 @@ function planningPrompt(ctx, s, dir) {
     "## Draft file rules",
     "- One WI per file: D1.md, D2.md, … in your current directory. Nothing else.",
     "- The header is a block of consecutive lines with NO blank lines inside it:",
-    "    #9001",
+    ...(v110
+      ? ["    WI#9001", `    [${identity.username}] [WI#9001] - [role: owner]      ← the owner line: you draft for this user; the server sets their personal number on confirm`]
+      : ["    #9001"]),
     `    ${formatDateTime()}`,
     "    [workitem]",
     "    [prev: WI#9001] | [next: WI#9002]      ← only when there is a previous/next WI; otherwise leave this line out entirely",
-    "    1.0.0",
+    v110 ? "    1.1.0" : "    1.0.0",
     "  then a blank line, optional reference links, a blank line, the title, a blank line, and the `> summary`.",
-    "- Placeholder ids: D1.md is #9001, D2.md is #9002, and so on. Refer to another draft as WI#9001, WI#9002; the server replaces them with real numbers on confirm.",
+    v110 ? "- Placeholder ids: D1.md is WI#9001 (line 1 and the owner line), D2.md is WI#9002, and so on." : "- Placeholder ids: D1.md is #9001, D2.md is #9002, and so on.",
+    "- Placeholders elsewhere: Refer to another draft as WI#9001, WI#9002; the server replaces them with real numbers on confirm.",
     "- Size limits: 5–7 work-items per WI, 3–5 tasks per work-item, max 3 sub-items per task. Split into several drafts when exceeded.",
     "- Anchors, metadata tags, dependency table, Completion Checks, Logs and Completion Note exactly as in the template/example.",
     "- The FIRST annexure of the parent/feature WI is `## Annexure/Task Description`: the task description below, verbatim, every line prefixed with `> ` (blank lines become `>`). Do not reword it.",
@@ -307,24 +315,15 @@ function confirm(ctx, id) {
     throw Object.assign(new Error(`Fix lint errors first (${failing.map((d) => `${d.name}: ${d.lint.errors.length}`).join(", ")}). Ask the agent to fix them.`), { status: 400 });
   }
 
-  // Never hand out a number at or below an existing WI file (counter can lag
-  // behind files copied in by hand)
-  const meta = readMeta(ctx.wiRoot) || {};
-  const maxExisting = fs
-    .readdirSync(ctx.wiRoot, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && /^\d{8}$/.test(e.name))
-    .flatMap((e) => fs.readdirSync(path.join(ctx.wiRoot, e.name)))
-    .map((f) => (f.match(/^(\d+)_/) || [])[1])
-    .filter(Boolean)
-    .reduce((m, n) => Math.max(m, Number(n)), 0);
-  if ((meta.counter || 0) < maxExisting) writeMeta(ctx.wiRoot, { ...meta, counter: maxExisting });
-
-  // Placeholder → real WI number, in draft order
+  // Placeholder → real WI number, in draft order. Numbers come from the ledger
+  // (never at or below a WI file on disk, never reused); with a stored username
+  // and a ledger the WI is written as v1.1.0 with the creator's owner line.
+  const identity = readIdentity();
   const map = {};
   drafts.forEach((d, i) => {
     const ph = d.placeholder || PLACEHOLDER_BASE + i;
-    map[ph] = getNextId(ctx.wiRoot);
-    d.realId = map[ph];
+    d.alloc = allocate(ctx.wiRoot, identity);
+    map[ph] = d.realId = d.alloc.project;
   });
   const pad = (n) => String(n).padStart(3, "0");
   const swap = (text) => text.replace(/WI#(\d+)/g, (m, n) => (map[Number(n)] ? `WI#${pad(map[Number(n)])}` : m));
@@ -335,8 +334,7 @@ function confirm(ctx, id) {
   const created = [];
 
   for (const d of drafts) {
-    const lines = swap(d.content).split("\n");
-    lines[0] = `#${pad(d.realId)}`;
+    const lines = applyNumbers(swap(d.content).split("\n"), d.alloc);
     if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} IST$/.test((lines[1] || "").trim())) lines[1] = formatDateTime();
     const file = path.join(folderPath, generateWIFileName(d.realId, d.title));
     fs.writeFileSync(file, lines.join("\n"));

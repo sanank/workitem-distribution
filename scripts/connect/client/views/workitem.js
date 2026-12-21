@@ -65,7 +65,7 @@ export async function render([id], query) {
       { class: "toolbar" },
       toggle,
       h("span", { class: "spacer" }),
-      copyButton(`/workitem WI#${pad(w.id)}`, "Copy resume command"),
+      copyButton(w.resumeCommand || `/workitem WI#${pad(w.id)}`, "Copy resume command"),
       editorLink(w.absPath),
       h("a", { class: "btn small", href: `#/chat?ask=${encodeURIComponent(askText)}` }, "Ask about this")
     ),
@@ -85,6 +85,7 @@ export async function render([id], query) {
       tile("Last changed", h("span", { title: w.updated }, timeAgo(w.updated)))
     ),
     metaLine(w, linkBase),
+    peopleHistory(w.history),
     body
   );
 }
@@ -101,9 +102,56 @@ function chainLink(label, n, exists) {
     : h("span", { class: "tag missing", title: "Referenced in the header, but no such WI file exists" }, `${text} (not found)`);
 }
 
+const ROLE_LABEL = { owner: "owner", assignee: "assignee", "co-worker": "co-worker", reviewer: "reviewer" };
+
+/** v1.1.0: who is on the WI — "[sanan] WI#007 owner", each with their personal number. */
+function peoplePart(people) {
+  if (!people || !people.length) return null;
+  return h(
+    "span",
+    { class: "people-inline" },
+    h("span", { class: "muted" }, "People "),
+    people.map((p) =>
+      h(
+        "span",
+        { class: "tag", title: [`${p.user}'s own number: WI#${p.number}`, p.since ? `since ${p.since}` : null].filter(Boolean).join(" · ") },
+        `[${p.user}] WI#${p.number} `,
+        h("span", { class: "muted" }, ROLE_LABEL[p.role] || p.role || "?")
+      )
+    )
+  );
+}
+
+const EVENT_TEXT = {
+  created: (e) => `created by ${e.user} (their ${e.personal})`,
+  assigned: (e) => `${e.user} assigned (their ${e.personal}) by ${e.by}`,
+  "co-worker-added": (e) => `${e.user} added as co-worker (their ${e.personal}) by ${e.by}`,
+  "reviewer-added": (e) => `${e.user} added as reviewer (their ${e.personal}) by ${e.by}`,
+  unassigned: (e) => `${e.user} removed by ${e.by}`,
+};
+
+/** Who was on the WI over time, from the ledger. Shown only once someone besides the owner was involved. */
+function peopleHistory(history) {
+  if (!history || history.length < 2) return null;
+  return h(
+    "details",
+    { class: "people-history" },
+    h("summary", { class: "muted" }, `People history (${history.length})`),
+    h(
+      "ul",
+      {},
+      history.map((e) =>
+        h("li", {}, h("span", { class: "muted", title: e.at }, `${String(e.at || "").slice(0, 16).replace("T", " ")} `), (EVENT_TEXT[e.event] || ((x) => x.event))(e))
+      )
+    )
+  );
+}
+
 function metaLine(w, linkBase) {
   const st = w.structure;
   const parts = [];
+  const people = peoplePart(st.people);
+  if (people) parts.push(people);
   if (w.prev || w.next)
     parts.push(h("span", { class: "chain-inline" }, h("span", { class: "muted" }, "Order "), chainLink("← previous", w.prev, w.prevExists), chainLink("next →", w.next, w.nextExists)));
   if (w.groups.length) parts.push(h("span", {}, h("span", { class: "muted" }, "Groups "), w.groups.map((g) => h("a", { class: "tag", href: `#/workitems?group=${encodeURIComponent(g)}` }, g))));

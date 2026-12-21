@@ -16,6 +16,12 @@ This table is the command reference: `SKILL.md` routes to these sections, and th
 | _(no arguments)_ | Show command help and suggest `--new`. Never enters planning | — |
 | `--new [title]` | Plan a new WI (title = words up to the next flag) | [New Workitem](#new-workitem) |
 | `WI#NNN` or `NNN` — the **only** argument | Resume that WI. The `#` is required: `WI006` is free text | [Resume Workitem](#resume-workitem) |
+| `[--team \| --me \| --user <name>] WI#NNN` | How a typed number is read, with resume, `--work`, `--commit`, `--status`, `--lint`, `--group`, `--test`: plain = your personal number (falls back to the project number), `--team` = the project number, `--user` = that person's, `--me` = yours explicitly | [WI Numbers and Identity](#wi-numbers-and-identity) |
+| `--whoami [--set <name>]` | Show / store your username (`~/.workitem/identity.json`; never your git name). Needs no `.workitems/` | [WI Numbers and Identity](#wi-numbers-and-identity) |
+| `--login` | Reserved for the portal; explains how identity is set until then | [WI Numbers and Identity](#wi-numbers-and-identity) |
+| `--assign <user> WI#NNN` / `--add-coworker <user> WI#NNN` / `--add-reviewer <user> WI#NNN` | Add a person to a WI with their next personal number (a v1.0.0 WI is upgraded to the v1.1.0 header first) | [People on a WI](#people-on-a-wi) |
+| `--unassign <user> WI#NNN` / `--reassign <from> <to> WI#NNN` | Remove a person (never the owner) / swap one person for another in the same role | [People on a WI](#people-on-a-wi) |
+| `--next-id [title]` | Take the next WI number for a WI drafted in the terminal: writes the ledger's `created` row and prints line 1, the owner line and the schema to use. The number is spent even if the draft is dropped | [Ledger](#ledger) |
 | `<free text…>` | Ask "Did you mean a new WI?" — never auto-routed | [Free-Text Input](#free-text-input) |
 | `--project [name]` | Select the project in a monorepo | [Project Selection](#project-selection) |
 | `--work WI#NNN` / `--work --done` / `--work` | Mark the WI being implemented (required before project edits) / clear it / show it | [Guard](#guard) |
@@ -144,7 +150,7 @@ When the discussion reaches a conclusive stage:
 
 1. Tool prompts: "Shall I convert this to workitems now?"
 2. Tool assesses size against [Guardrail 5](#guardrail-5-wi-size-limits).
-3. If within limits → single WI file.
+3. If within limits → single WI file. Take each WI's number with `workitem --next-id <title>` and use the header lines it prints ([Ledger](#ledger)).
 4. If exceeds → splits into feature WI + child WIs, each respecting limits.
 5. **Self-review pass**: tool re-reads its own output and checks:
    - Size limits
@@ -232,6 +238,7 @@ When `.workitems/` already exists:
 2. Report what's missing or broken.
 3. Repair only the broken/missing parts.
 4. Leave healthy parts untouched.
+4a. Always sync the [Ledger](#ledger): backfill a `created` row for every WI without one, then derive `meta.json`'s counter (never lowered). Needs a stored username; without one the ledger is not started. A fresh init starts an empty ledger the same way.
 5. Init is **idempotent** — safe to run multiple times.
 
 ### Storage Structure:
@@ -240,6 +247,7 @@ When `.workitems/` already exists:
 ```
 .workitems/
 ├── meta.json
+├── ledger.jsonl              # WI numbers and who is on each WI — see Ledger
 ├── feedback.md
 ├── project-graph.json
 ├── conventions.json
@@ -257,6 +265,7 @@ When `.workitems/` already exists:
 .workitems/
 ├── [project-a]/
 │   ├── meta.json
+│   ├── ledger.jsonl
 │   ├── feedback.md
 │   ├── project-graph.json
 │   ├── conventions.json
@@ -328,12 +337,14 @@ Any input whose first word is not a `--flag` and which is not a lone WI token (`
 
 ## Resume Workitem
 
-`/workitem WI#NNN` — resume triggers only when `WI#NNN` / `NNN` is the **entire** input.
+`/workitem WI#NNN` — resume triggers only when `WI#NNN` / `NNN` is the **entire** input, optionally after one number scope: `--team WI#NNN`, `--me WI#NNN`, `--user <name> WI#NNN` ([WI Numbers and Identity](#wi-numbers-and-identity)).
 
 1. Run [Guardrail 1: Session Cleanup](#guardrail-1-session-cleanup).
-2. Lookup `WI#NNN`:
-   - Glob `.workitems/*/NNN_*.md` (single repo) or `.workitems/[project]/*/NNN_*.md` (monorepo).
-   - If multiple matches: show interactive picker.
+2. Lookup `WI#NNN` — the number the user typed is **their personal number** ([WI Numbers and Identity](#wi-numbers-and-identity)):
+   - Run `workitem WI#NNN` once; it prints the project number (`Resolved: WI#123 · [sanan] WI#007`, or a fallback note).
+   - If it reports two matches: ask the user which one (AskUserQuestion), then continue with that project number.
+   - From here on use the **project number** with `--team` on every command, and glob `.workitems/*/NNN_*.md` (single repo) or `.workitems/[project]/*/NNN_*.md` (monorepo) with it — file names and file contents use project numbers.
+   - If multiple files match: show interactive picker.
    - If no match: report "WI#NNN not found."
 3. Read the WI file and assess current status from checkboxes and logs.
 4. Enter the appropriate mode based on status:
@@ -341,6 +352,59 @@ Any input whose first word is not a `--flag` and which is not a lone WI token (`
    - Some tasks checked → **Implementation** (continue where left off).
    - All tasks checked, completion checks pending → **Validation**.
 5. Re-run [Guardrail 2](#guardrail-2-git-state-check) if entering Implementation mode.
+
+---
+
+## WI Numbers and Identity
+
+In a team project every WI has a **project number** (the file name, line 1 of the file) and, per linked person, a **personal number** (their `[user] [WI#NNN]` person line, [Identity header (v1.1.0)](#identity-header-v110)).
+
+**Identity.** `~/.workitem/identity.json` (`WORKITEM_HOME` moves it) holds `{ username, userId?, setAt }` — the username the user will have on the portal; never taken from git `user.name`. `workitem --whoami` shows it; `workitem --whoami --set <name>` stores it (letters, digits, `.`, `_`, `-`; starts with a letter or digit). A human at a terminal running `--whoami` with nothing stored is asked once. `--login` is reserved for the portal (Chapter 5) and only explains this.
+
+- **When to ask (agent):** at `--init` and at the first `--new` the CLI says "No username is stored yet". Ask the user for their username once (a plain question, not AskUserQuestion), then run `workitem --whoami --set <name>`. The CLI checks the name, so this is not free text passed through the shell.
+
+**Resolution.** A typed `WI#NNN` means:
+
+| Form | Means |
+| --- | --- |
+| `WI#NNN` | My personal number. If I have none, the project number, with a note. With no identity stored: the project number |
+| `--team WI#NNN` | The project number |
+| `--user <name> WI#NNN` | That person's personal number |
+| `--me WI#NNN` | My personal number, explicitly (= `--user <myself>`) |
+
+- A file without person lines (v1.0.0, solo) uses its project number as everyone's personal number, so solo projects behave as before.
+- **Ambiguous:** when the plain form finds my personal `WI#NNN` and project `WI#NNN` and they are different WIs, commands that change things (`--work`, `--commit`, `--group`, `--lint --fix`) refuse until `--team` or `--me` is given; read commands (resume, `--status`, `--lint`) show both.
+- Output names a WI by both numbers when they differ: `WI#123 · [sanan] WI#007`.
+- **The agent works from file contents, which use project numbers:** resolve what the user typed once ([Resume Workitem](#resume-workitem)), then always pass `--team` with the project number.
+- The connect web view and its URLs use project numbers only.
+
+### People on a WI
+
+`--assign`, `--add-coworker`, `--add-reviewer` `<user> WI#NNN` add a person; `--unassign <user> WI#NNN` removes one; `--reassign <from> <to> WI#NNN` swaps one person for another in the same role. The WI number is read like any other (personal by default; the agent passes `--team`), and these commands change things, so an ambiguous number is refused.
+
+Each change, in one step:
+1. Refusals first, before anything is written: no stored username (the change must say who made it), no ledger (run `--init`), an invalid username, a user already on the WI (use `--reassign`/`--unassign`), removing someone not on it, and removing or changing the **owner** (never allowed).
+2. A v1.0.0 WI is upgraded to the v1.1.0 header (`WI#NNN`, the owner line from the ledger's `created` row, version 1.1.0) and a Logs row says so — the same helper WI#005's bulk upgrade uses.
+3. A ledger event (`assigned`, `co-worker-added`, `reviewer-added`, `unassigned`) with `by` = the stored username. An added person gets their next personal number in this project.
+4. The header's person lines, kept in order: owner, assignees, co-workers, reviewers (`since` = today, IST).
+5. A Logs row ("assignee reassigned from ana to raj (their WI#004) by sanan").
+6. One `.workitems/` commit of the WI file and the ledger.
+
+A removed person's personal number stays in the ledger and still finds the WI, with the note "no longer on this WI". `--lint` checks the header against the ledger; the Logs table is free text and is not compared. The connect WI page shows the people, their history from the ledger, and a resume command with the viewer's own number (`/workitem --team WI#NNN` when they are not on the WI).
+
+### Ledger
+
+`.workitems/ledger.jsonl` (`.workitems/<project>/ledger.jsonl` in a monorepo) — one JSON object per line, append-only, never edited, committed with the aux files:
+
+```json
+{"event":"created","wi":"WI#019","user":"sanan","userId":"","personal":"WI#019","by":"sanan","at":"2026-12-21T15:02:00+05:30"}
+```
+
+- Events: `created`, `assigned`, `co-worker-added`, `reviewer-added`, `unassigned`. `userId` stays empty until the portal. The people on a WI = replay of its events in order.
+- **Project number** = highest seen (ledger, files on disk, `meta.json` counter) + 1. **Personal number** = the user's highest personal number in this project + 1. Nothing is ever reused; `meta.json`'s counter is derived (written after each allocation, for display).
+- Started by `--init` (repair backfills existing WIs: owner = the file's owner line, else the stored username with personal = project number; `at` = the WI's header time). Before that, numbers come from the counter as before and new WIs stay v1.0.0.
+- **Who allocates:** terminal drafting runs `workitem --next-id [title]` and uses the printed line 1, owner line and schema — never edit `meta.json` by hand. Planning confirm (web and `--plan --confirm`) allocates the same way and rewrites the draft's header.
+- Allocation across clones (push race, offline reserved blocks, `merge=union`) comes with WI#018.
 
 ---
 
@@ -635,7 +699,7 @@ Run state (pid, port) is kept in the global workitem home, not in `.workitems/`.
 `/workitem --lint [WI#NNN] [--fix]`
 
 - If `WI#NNN` provided: lint that specific WI.
-- If omitted: lint all WIs in the active project.
+- If omitted: lint all WIs in the active project, then check `ledger.jsonl` against the files (once the ledger exists): every WI has a `created` row; a v1.1.0 header's people match the ledger's replay; no duplicate project numbers, and no personal number given twice by one user. A `created` row with no file is a warning (the number stays spent).
 - Uses the lint parser matching the WI's schema version.
 - With `--fix`, first applies the safe fixes: anchor ids that do not match their number, dependency-table anchor references, `dependent`/`annexure` tags, blank lines inside the header.
 - Reports what needs human input (circular deps, size breaches).
@@ -850,10 +914,17 @@ When scope enforcement triggers deferral during implementation:
 
 ## WI Document Schema
 
-Each WI follows the **v1.0.0** schema. See `templates/v1.0.0/workitem.md` for the template and `schemas/v1.0.0.json` for the validation schema.
+Two format versions are in use. The schema-version line in the header says which one a file follows, and the linter applies that version's rules (one linter, `lint/v1.0.0/linter.js`, for both).
+
+| Version | Template | Schema | Header starts with |
+| --- | --- | --- | --- |
+| 1.0.0 | `templates/v1.0.0/workitem.md` | `schemas/v1.0.0.json` | `#NNN` |
+| 1.1.0 | `templates/v1.1.0/workitem.md` | `schemas/v1.1.0.json` | `WI#NNN`, then one person line per person on the WI ([Identity header](#identity-header-v110)) |
+
+New WIs are written as v1.1.0, with the creator's owner line, once a username is stored and the project has a [Ledger](#ledger); otherwise as v1.0.0. Both versions are read, shown and linted everywhere. Everything below the header is the same in both versions.
 
 **Header fields** (only show what's applicable):
-- ID, datetime (IST), type, prev/next links, schema version
+- ID (v1.1.0: followed by the person lines), datetime (IST), type, prev/next links, schema version
 - Deferred links (if applicable)
 - Reference links (if applicable)
 - Title, summary (blockquote)
@@ -876,3 +947,43 @@ Each WI follows the **v1.0.0** schema. See `templates/v1.0.0/workitem.md` for th
 - `priority`: high | medium | low (required)
 - `dependent`: only if item appears in Dependency Table
 - `annexure`: only if item links to an Annexure section
+
+### Identity header (v1.1.0)
+
+Team — project WI#123 is sanan's 7th WI in this project, ana's 4th and raj's 12th:
+
+```
+WI#123
+[sanan] [WI#007] - [role: owner]
+[ana] [WI#004] - [role: assignee | since: 2026-11-18]
+[raj] [WI#012] - [role: co-worker | since: 2026-11-19]
+2026-11-17 10:30 IST
+[workitem]
+[prev: WI#122] | [next: WI#124]
+1.1.0
+```
+
+Solo — the owner's number is the project number:
+
+```
+WI#123
+[sanan] [WI#123] - [role: owner]
+2026-11-17 10:30 IST
+[workitem]
+[prev: WI#122] | [next: WI#124]
+1.1.0
+```
+
+Full examples: `templates/v1.1.0/example.md` (team) and `templates/v1.1.0/example-solo.md`. Output names a v1.1.0 WI by both numbers, `WI#123 · [sanan] WI#007` (`--status`, the connect WI page).
+
+- **Line 1 — project number** `WI#NNN`: sequential per project, given at creation, never changed or reused. File names, cross-references, groups and the team use it. The v1.0.0 form `#NNN` is valid only in v1.0.0 files.
+- **Person lines** — right after line 1, one per person currently on the WI: `[<username>] [WI#<personal number>] - [<key>: <value> | …]`
+  - `username` — the person's portal username (until the portal exists, the username stored in `~/.workitem/`); letters, digits, `.`, `_`, `-`, starting with a letter or digit. Never the git `user.name`.
+  - `personal number` — that person's own number in this project, also written `WI#NNN`. It only has meaning together with its user.
+  - meta — one or more `key: value` pairs separated by ` | `. Keys are lowercase (`a-z`, digits, `-`); unknown keys are allowed and kept, for forward compatibility.
+    - `role` (required): `owner` | `assignee` | `co-worker` | `reviewer`.
+    - `since` (optional): `YYYY-MM-DD`, the day the person joined the WI; the owner's defaults to the WI's creation date.
+- **Rules**: at least one person line; exactly one `owner`, always the first line (the creator; never changes); each username at most once; then assignees, co-workers, reviewers in that order.
+- **Solo**: the owner's personal number repeats the project number (`[sanan] [WI#123] - [role: owner]`). No special grammar, and joining a team later needs no rewrite.
+- **References**: a bare `WI#NNN` anywhere in a file (prev/next, deferred, logs, text) is always a project number.
+- The header lists the people on the WI now; who joined or left, and when, is kept in the Logs table.

@@ -28,7 +28,7 @@ const { ensureProjectIdentity } = require("../utils/registry");
 // --- Constants ---
 
 const WORKITEMS_DIR = ".workitems";
-const SCHEMA_VERSION = "1.0.0";
+const SCHEMA_VERSION = "1.1.0";
 
 const REQUIRED_FILES = [
   "meta.json",
@@ -139,19 +139,22 @@ function repair(projectRoot, wiRoot, branchOpts = {}) {
     log(`Healthy: ${healthy.join(", ")}`);
     log("Checking project id...", 1);
     const identity = assignIdentity(wiRoot, projectRoot, branchOpts.name);
+    log("Checking the WI ledger...", 1);
+    const ledger = syncLedger(wiRoot);
     // Still verify permissions even if files are healthy
     log("Verifying Claude Code permissions...", 1);
     configurePermissions(projectRoot);
     const idChanged = !!(identity && identity.changed.length);
-    if (idChanged) {
+    if (idChanged || ledger.changed) {
       try {
-        commitAuxFiles(wiRoot, "auto: project id");
+        commitAuxFiles(wiRoot, idChanged ? "auto: project id" : "auto: ledger backfill");
       } catch {}
     }
     return {
-      repaired: hasBranchOpts || idChanged,
+      repaired: hasBranchOpts || idChanged || ledger.changed,
       identity,
-      message: hasBranchOpts || idChanged ? "Updated" : "Already healthy",
+      ledger,
+      message: hasBranchOpts || idChanged || ledger.changed ? "Updated" : "Already healthy",
     };
   }
 
@@ -220,6 +223,8 @@ function repair(projectRoot, wiRoot, branchOpts = {}) {
   // Always (re)assign the project id — meta.json may have just been recreated
   log("Checking project id...", 1);
   const identity = assignIdentity(wiRoot, projectRoot, branchOpts.name);
+  log("Checking the WI ledger...", 1);
+  syncLedger(wiRoot);
 
   // Always re-check permissions during repair
   log("Verifying Claude Code permissions...", 1);
@@ -391,6 +396,22 @@ function createMeta(wiRoot, branchOpts = {}) {
   log(`Created meta.json (counter: ${counter}, restricted: ${restrictedBranches.join(",") || "none"})`, 2);
 }
 
+/**
+ * Start or catch up the WI ledger (utils/ledger.js): backfill a `created` row for
+ * every WI without one, then derive meta.json's counter. Needs a stored username;
+ * without one the ledger is not started and new WIs stay v1.0.0.
+ */
+function syncLedger(wiRoot) {
+  const ledger = require("../utils/ledger");
+  const existed = ledger.hasLedger(wiRoot);
+  const r = ledger.backfill(wiRoot, require("../utils/identity").readIdentity());
+  if (r.skipped) log(`Ledger: not started (${r.skipped}). Set it with: workitem --whoami --set <name>, then run --init again.`, 2);
+  else if (r.added.length) log(`Ledger: backfilled ${r.added.length} WI(s) into ledger.jsonl`, 2);
+  else log(existed ? "Ledger: up to date" : "Ledger: started (ledger.jsonl)", 2);
+  const counter = ledger.rebuildCounter(wiRoot);
+  return { ...r, counter, changed: r.added.length > 0 || (!existed && ledger.hasLedger(wiRoot)) };
+}
+
 function createGroup(wiRoot) {
   const p = path.join(wiRoot, "group.json");
   if (!fs.existsSync(p)) {
@@ -499,6 +520,7 @@ function initSingleProject(projectRoot, wiRoot, branchOpts = {}) {
   createGroup(wiRoot);
   createStatus(wiRoot);
   createDocRoot(wiRoot);
+  syncLedger(wiRoot);
 
   // Step 5: Init git
   step++;

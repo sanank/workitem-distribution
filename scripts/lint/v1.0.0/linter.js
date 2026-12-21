@@ -1,7 +1,9 @@
 /**
  * Workitem Lint Parser v1.0.0
  *
- * Validates a workitem markdown file against the v1.0.0 schema.
+ * Validates a workitem markdown file against its schema version: v1.0.0 or
+ * v1.1.0 (identity header: WI#NNN plus person lines). One parser for both;
+ * the header's version line picks the rules.
  * Auto-fixes what it can, reports what needs human input.
  *
  * Usage:
@@ -21,6 +23,50 @@ const path = require("path");
 const VALID_TYPES = ["feature", "workitem", "bug", "spike"];
 const VALID_KINDS = ["work-item", "sub-workitem", "task"];
 const VALID_PRIORITIES = ["high", "medium", "low"];
+
+// v1.1.0 identity header
+const KNOWN_SCHEMA_VERSIONS = ["1.0.0", "1.1.0"];
+const VALID_ROLES = ["owner", "assignee", "co-worker", "reviewer"];
+const ROLE_ORDER = { owner: 0, assignee: 1, "co-worker": 2, reviewer: 3 };
+const ID_LINE_RE = /^(WI)?#(\d+)$/;
+// Loose on purpose: anything shaped like "[a] [b] - [c]" is a person line, so a
+// bad username, number or meta is reported precisely instead of as "missing datetime".
+const PERSON_LINE_RE = /^\[([^\]]*)\]\s+\[([^\]]*)\]\s+-\s+\[(.*)\]$/;
+const USERNAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const META_PAIR_RE = /^([a-z][a-z0-9-]*): (.+)$/;
+
+/** "1.1.0" -> true when the version uses the identity header (1.1.0 and later). */
+function usesIdentityHeader(version) {
+  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version || ""));
+  if (!m) return false;
+  const [maj, min] = [Number(m[1]), Number(m[2])];
+  return maj > 1 || (maj === 1 && min >= 1);
+}
+
+/** Parse "[user] [WI#NNN] - [k: v | k: v]" into { user, number, numberRaw, meta, metaErrors }. */
+function parsePersonLine(line) {
+  const m = PERSON_LINE_RE.exec(line.trim());
+  if (!m) return null;
+  const numM = /^WI#(\d+)$/.exec(m[2].trim());
+  const meta = {};
+  const metaErrors = [];
+  for (const part of m[3].split("|").map((x) => x.trim())) {
+    const pm = META_PAIR_RE.exec(part);
+    if (!pm) {
+      metaErrors.push(`'${part}' is not a key: value pair (lowercase key)`);
+      continue;
+    }
+    if (Object.prototype.hasOwnProperty.call(meta, pm[1])) metaErrors.push(`key '${pm[1]}' appears twice`);
+    else meta[pm[1]] = pm[2].trim();
+  }
+  return {
+    user: m[1].trim(),
+    numberRaw: m[2].trim(),
+    number: numM ? numM[1] : null,
+    meta,
+    metaErrors,
+  };
+}
 
 const LIMITS = {
   "work-item": { maxPerFile: 7 },
@@ -101,10 +147,24 @@ function parseHeader(lines) {
   const header = {};
   let i = 0;
 
-  // Line 1: #NNN
-  if (i < lines.length && /^#\d+$/.test(lines[i].trim())) {
-    header.id = lines[i].trim();
+  // Line 1: #NNN (v1.0.0) or WI#NNN (v1.1.0). header.id stays "#NNN" in both
+  // versions so callers that strip the "#" keep working; idForm tells them apart.
+  const idM = i < lines.length ? ID_LINE_RE.exec(lines[i].trim()) : null;
+  if (idM) {
+    header.id = `#${idM[2]}`;
+    header.idForm = idM[1] ? "WI#" : "#";
+    header.idRaw = lines[i].trim();
     header.idLine = i;
+    i++;
+  }
+
+  // v1.1.0: person lines, one per person on the WI
+  header.people = [];
+  while (i < lines.length) {
+    const person = parsePersonLine(lines[i]);
+    if (!person) break;
+    person.line = i;
+    header.people.push(person);
     i++;
   }
 
@@ -337,8 +397,24 @@ function parseDependencyTable(sectionLines) {
 // --- Validators ---
 
 function validateHeader(header, result) {
+  const v = header.schemaVersion;
+  const identity = usesIdentityHeader(v);
+
+  if (v && !KNOWN_SCHEMA_VERSIONS.includes(v)) {
+    result.addWarning(`Unknown schema version '${v}' — checked with the ${identity ? "1.1.0" : "1.0.0"} rules`);
+  }
+
   if (!header.id) {
-    result.addError("Missing WI ID (expected #NNN on first line)");
+    result.addError(`Missing WI ID (expected ${identity ? "WI#NNN" : "#NNN"} on first line)`);
+  } else if (identity && header.idForm !== "WI#") {
+    result.addError(`First line must be the project number WI#${header.id.slice(1)} in a ${v} file (found ${header.idRaw})`);
+  } else if (v && !identity && header.idForm === "WI#") {
+    result.addError(`First line ${header.idRaw} needs schema version 1.1.0 — a ${v} file starts with ${header.id}`);
+  }
+
+  if (identity) validatePeople(header, result);
+  else if (header.people.length > 0) {
+    result.addError(`Person lines need schema version 1.1.0 (found ${header.people.length} in a ${v || "versionless"} file)`);
   }
 
   if (!header.datetime) {
@@ -363,6 +439,57 @@ function validateHeader(header, result) {
 
   if (!header.summary) {
     result.addError("Missing summary (expected blockquote starting with >)");
+  }
+}
+
+/** v1.1.0 person lines: grammar of each line, then owner / uniqueness / order. */
+function validatePeople(header, result) {
+  const people = header.people;
+  if (people.length === 0) {
+    result.addError("Missing owner line (expected [username] [WI#NNN] - [role: owner] after the first line)");
+    return;
+  }
+
+  people.forEach((p, idx) => {
+    const at = `Person line ${idx + 1}`;
+    if (!USERNAME_RE.test(p.user)) {
+      result.addError(`${at}: invalid username '${p.user}' (letters, digits, '.', '_', '-'; starts with a letter or digit)`);
+    }
+    if (!p.number) {
+      result.addError(`${at}: personal number '${p.numberRaw}' must be WI#NNN`);
+    }
+    for (const e of p.metaErrors) result.addError(`${at}: ${e}`);
+    if (!p.meta.role) {
+      result.addError(`${at}: missing role (owner|assignee|co-worker|reviewer)`);
+    } else if (!VALID_ROLES.includes(p.meta.role)) {
+      result.addError(`${at}: invalid role '${p.meta.role}' — expected one of: ${VALID_ROLES.join(", ")}`);
+    }
+    if (p.meta.since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(p.meta.since)) {
+      result.addError(`${at}: since '${p.meta.since}' must be YYYY-MM-DD`);
+    }
+  });
+
+  const owners = people.filter((p) => p.meta.role === "owner");
+  if (owners.length === 0) result.addError("No owner — exactly one person line must have role: owner");
+  else if (owners.length > 1) result.addError(`${owners.length} owners — exactly one person line may have role: owner`);
+  if (owners.length >= 1 && people[0].meta.role !== "owner") {
+    result.addError(`The owner must be the first person line (found ${people[0].user} first)`);
+  }
+
+  const seen = new Set();
+  for (const p of people) {
+    const key = p.user.toLowerCase();
+    if (seen.has(key)) result.addError(`User '${p.user}' appears more than once`);
+    seen.add(key);
+  }
+
+  // Order after the owner: assignees, co-workers, reviewers (a warning — nothing breaks)
+  const ranked = people.filter((p) => ROLE_ORDER[p.meta.role] !== undefined);
+  for (let k = 1; k < ranked.length; k++) {
+    if (ROLE_ORDER[ranked[k].meta.role] < ROLE_ORDER[ranked[k - 1].meta.role]) {
+      result.addWarning(`Person lines out of order: ${ranked[k].user} (${ranked[k].meta.role}) comes after ${ranked[k - 1].user} (${ranked[k - 1].meta.role}) — order is owner, assignees, co-workers, reviewers`);
+      break;
+    }
   }
 }
 
@@ -661,7 +788,9 @@ function fix(filePath) {
   // [prev]/[next] line is easily left blank, which breaks header parsing
   // (the schema version is then read as the title).
   {
-    const typeLine = lines.findIndex((l, i) => i < 4 && /^\[[^\]]+\]$/.test(l.trim()) && !/\[(prev|next):/.test(l));
+    let peopleCount = 0;
+    while (peopleCount + 1 < lines.length && PERSON_LINE_RE.test(lines[peopleCount + 1].trim())) peopleCount++;
+    const typeLine = lines.findIndex((l, i) => i < 4 + peopleCount && /^\[[^\]]+\]$/.test(l.trim()) && !/\[(prev|next):/.test(l));
     if (typeLine >= 0) {
       const start = typeLine + 1;
       let j = start;
@@ -672,6 +801,17 @@ function fix(filePath) {
         result.addFixed("Removed blank line(s) inside the header");
         modified = true;
       }
+    }
+  }
+
+  // Fix 0b: a v1.1.0 file whose first line is still the v1.0.0 form #NNN
+  {
+    const h0 = parseHeader(lines);
+    if (h0.id && h0.idForm === "#" && usesIdentityHeader(h0.schemaVersion)) {
+      lines[h0.idLine] = `WI${h0.id}`;
+      content = lines.join("\n");
+      result.addFixed(`First line ${h0.id} -> WI${h0.id} (schema ${h0.schemaVersion})`);
+      modified = true;
     }
   }
 
@@ -868,4 +1008,4 @@ if (require.main === module) {
   process.exit(result.exitCode);
 }
 
-module.exports = { lint, fix, parseHeader, parseSections, parseWorkitems, parseDependencyTable };
+module.exports = { lint, fix, parseHeader, parseSections, parseWorkitems, parseDependencyTable, parsePersonLine, usesIdentityHeader };

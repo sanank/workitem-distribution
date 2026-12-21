@@ -66,16 +66,22 @@ const VERSIONS = [
   {
     version: "1.6.0",
     date: "2026-12-18",
-    status: "current",
+    status: "previous",
     notes: "Updates: /workitem --update installs the newest published version (--check shows what is new, --to <version> pins or downgrades, --rollback goes back one version), verified by version and sha256 before the bundle's own installer runs; --version shows where the install came from and when an update is available (checked at most once a day, offline-safe); install.js checks for Node 18+ first and can --uninstall",
+  },
+  {
+    version: "1.7.0",
+    date: "2026-12-21",
+    status: "current",
+    notes: "Team WI identity (Chapter 1): v1.1.0 WI header with people and personal numbers (WI#123 · [sanan] WI#007), read, linted and shown everywhere; your username stored per machine (--whoami --set, never your git name); WI numbers you type are personal by default (--team for the project number, --user <name>, --me), with an ambiguity guard; an append-only ledger (.workitems/ledger.jsonl) gives out project and personal numbers, never reused, backfilled by --init and checked by --lint; --next-id for terminal drafting; new WIs are written as v1.1.0 once a username and the ledger exist; --assign / --add-coworker / --add-reviewer / --unassign / --reassign change who is on a WI (a v1.0.0 WI is upgraded on the first change); connect shows people, their history and your own resume command",
   },
 ];
 
-const CURRENT_VERSION = "1.6.0";
+const CURRENT_VERSION = "1.7.0";
 
-// WI file schema version — separate from the tool version. WI files did not
-// change format in 1.1.0, so lint/templates/schemas stay at v1.0.0.
-const SCHEMA_VERSION = "1.0.0";
+// WI file schema version — separate from the tool version. 1.1.0 (tool 1.7.0)
+// added the identity header; v1.0.0 files are still read and linted.
+const SCHEMA_VERSION = "1.1.0";
 
 function getCurrentVersion() {
   return CURRENT_VERSION;

@@ -4,10 +4,12 @@
  * Turns a WI markdown file into structured data using the linter's parsers
  * (single source of truth for the WI format), plus what the page needs on top:
  * item depth, dependency state (done / ready / blocked), the next actionable
- * task, annexures, completion checks, logs and the completion note.
+ * task, annexures, completion checks, logs and the completion note — and, for a
+ * v1.1.0 file, the people on the WI with their personal numbers.
  */
 
 const { parseHeader, parseSections, parseWorkitems, parseDependencyTable } = require("../../lint/v1.0.0/linter");
+const { peopleFromHeader } = require("../../utils/wi-utils");
 
 function tableRows(lines) {
   return lines
@@ -129,6 +131,7 @@ function parseStructure(raw) {
 
   return {
     summary: stripQuote(header.summary),
+    people: peopleFromHeader(header),
     references: (header.references || []).map((r) => {
       const m = r.match(/^\[(.+?)\]\((.+?)\)/);
       return m ? { label: m[1], href: m[2] } : { label: r, href: null };
