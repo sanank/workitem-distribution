@@ -290,72 +290,41 @@ function parseSections(lines, startLine) {
   return sections;
 }
 
-// TODO [WI#010]: report invalid kind/priority values (the regexes below only
-// capture valid ones) and checkbox items that have no anchor line (skipped today).
+// Every checkbox item in the Workitems section is parsed, with or without its anchor
+// line (anchor: null when the line above is not one); any kind/priority value is kept,
+// so an invalid or missing one is reported by validateWorkitems.
 function parseWorkitems(sectionLines) {
   const items = [];
-  let i = 0;
-
-  while (i < sectionLines.length) {
-    const line = sectionLines[i];
-
-    // Check for anchor
-    const anchorMatch = line.match(/<a id="(wi-[\d-]+)"><\/a>/);
-    if (anchorMatch) {
-      const anchor = anchorMatch[1];
+  for (let i = 0; i < sectionLines.length; i++) {
+    const cbMatch = sectionLines[i].match(/^- \[([ x])\] ([\d.]+) (.+)$/);
+    if (!cbMatch) continue;
+    const anchorMatch = i > 0 ? sectionLines[i - 1].match(/<a id="(wi-[\d-]+)"><\/a>/) : null;
+    const item = {
+      anchor: anchorMatch ? anchorMatch[1] : null,
+      line: sectionLines[i],
+      completed: cbMatch[1] === "x",
+      number: cbMatch[2],
+      description: cbMatch[3],
+      numberParts: cbMatch[2].split(".").map(Number),
+      metadata: null,
+      kind: null,
+      priority: null,
+      hasDependent: false,
+      hasAnnexure: false,
+    };
+    const metaLine = i + 1 < sectionLines.length ? sectionLines[i + 1].trim() : "";
+    if (metaLine.includes("`kind:") || metaLine.includes("`priority:")) {
+      item.metadata = metaLine;
+      const kindMatch = metaLine.match(/`kind:\s*([^`]*)`/);
+      if (kindMatch) item.kind = kindMatch[1].trim();
+      const prioMatch = metaLine.match(/`priority:\s*([^`]*)`/);
+      if (prioMatch) item.priority = prioMatch[1].trim();
+      item.hasDependent = metaLine.includes("`dependent`");
+      item.hasAnnexure = metaLine.includes("`annexure`");
       i++;
-
-      // Next line should be the checkbox
-      if (i < sectionLines.length) {
-        const cbMatch = sectionLines[i].match(
-          /^- \[([ x])\] ([\d.]+) (.+)$/
-        );
-        if (cbMatch) {
-          const item = {
-            anchor,
-            completed: cbMatch[1] === "x",
-            number: cbMatch[2],
-            description: cbMatch[3],
-            numberParts: cbMatch[2].split(".").map(Number),
-            metadata: null,
-            kind: null,
-            priority: null,
-            hasDependent: false,
-            hasAnnexure: false,
-          };
-          i++;
-
-          // Next line should be metadata
-          if (i < sectionLines.length) {
-            const metaLine = sectionLines[i].trim();
-            if (metaLine.includes("`kind:")) {
-              item.metadata = metaLine;
-
-              const kindMatch = metaLine.match(
-                /`kind: (work-item|sub-workitem|task)`/
-              );
-              if (kindMatch) item.kind = kindMatch[1];
-
-              const prioMatch = metaLine.match(
-                /`priority: (high|medium|low)`/
-              );
-              if (prioMatch) item.priority = prioMatch[1];
-
-              item.hasDependent = metaLine.includes("`dependent`");
-              item.hasAnnexure = metaLine.includes("`annexure`");
-              i++;
-            }
-          }
-
-          items.push(item);
-          continue;
-        }
-      }
     }
-
-    i++;
+    items.push(item);
   }
-
   return items;
 }
 
@@ -574,7 +543,9 @@ function validateWorkitems(items, result) {
   for (const item of items) {
     // Check anchor matches number
     const expectedAnchor = `wi-${item.number.replace(/\./g, "-")}`;
-    if (item.anchor !== expectedAnchor) {
+    if (item.anchor === null) {
+      result.addError(`Item ${item.number} has no anchor line (expected <a id="${expectedAnchor}"></a>; --fix adds it)`);
+    } else if (item.anchor !== expectedAnchor) {
       result.addError(
         `Anchor mismatch for item ${item.number}: found '${item.anchor}', expected '${expectedAnchor}'`
       );
@@ -584,7 +555,7 @@ function validateWorkitems(items, result) {
     const depth = item.numberParts.length;
     const expectedKind =
       depth === 1 ? "work-item" : depth === 2 ? "sub-workitem" : "task";
-    if (item.kind && item.kind !== expectedKind) {
+    if (item.kind && VALID_KINDS.includes(item.kind) && item.kind !== expectedKind) {
       result.addWarning(
         `Item ${item.number} has kind '${item.kind}' but depth ${depth} suggests '${expectedKind}'`
       );
@@ -602,9 +573,12 @@ function validateWorkitems(items, result) {
       );
     }
 
-    // Check metadata exists
+    // Check metadata exists, with both a kind and a priority
     if (!item.metadata) {
       result.addError(`Item ${item.number} is missing metadata line`);
+    } else {
+      if (!item.kind) result.addError(`Item ${item.number} has no kind`);
+      if (!item.priority) result.addError(`Item ${item.number} has no priority`);
     }
   }
 
@@ -830,10 +804,17 @@ function fix(filePath) {
   const depItems = new Set(deps.map((d) => d.item));
   const annexureNames = itemLinkedAnnexureNames(sections);
 
-  // Fix 1: Repair anchors
+  // Fix 1: Repair anchors (insert a missing one above its checkbox line)
   for (const item of items) {
     const expectedAnchor = `wi-${item.number.replace(/\./g, "-")}`;
-    if (item.anchor !== expectedAnchor) {
+    if (item.anchor === null) {
+      const at = content.split(item.line).length - 1 === 1 ? content.indexOf(item.line) : -1;
+      if (at >= 0) {
+        content = content.slice(0, at) + `<a id="${expectedAnchor}"></a>\n` + content.slice(at);
+        result.addFixed(`Added anchor for item ${item.number}: '${expectedAnchor}'`);
+        modified = true;
+      }
+    } else if (item.anchor !== expectedAnchor) {
       const oldAnchor = `<a id="${item.anchor}"></a>`;
       const newAnchor = `<a id="${expectedAnchor}"></a>`;
       content = content.replace(oldAnchor, newAnchor);

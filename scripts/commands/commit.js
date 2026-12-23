@@ -177,6 +177,11 @@ function commit(wiRoot, wiId, options = {}) {
     log("  Lint passed.\n");
   }
 
+  // Refresh this WI's status entry first, so status.json goes into the same commit
+  try {
+    upsertStatusEntry(wiRoot, wiFile);
+  } catch {}
+
   // Step 3: Check git status
   log("Git status in .workitems/:");
 
@@ -227,7 +232,7 @@ function commit(wiRoot, wiId, options = {}) {
   }
 
   // Step 6: Commit
-  const id = wiStatus.id || `WI#${wiId}`;
+  const id = `WI#${String(wiStatus.id || wiId).replace(/^(WI)?#/, "")}`;
   const title = wiStatus.title || "Untitled";
   const statusLabel = wiStatus.status || "unknown";
   const progress = wiStatus.progress?.items
@@ -264,11 +269,6 @@ function commit(wiRoot, wiId, options = {}) {
       process.exit(2);
     }
   }
-
-  // Refresh status index for this WI after commit
-  try {
-    upsertStatusEntry(wiRoot, wiFile);
-  } catch {}
 
   // Show final status
   const finalStatus = gitCmd("log --oneline -1", gitRoot);

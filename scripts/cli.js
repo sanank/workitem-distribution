@@ -25,7 +25,9 @@
  *   workitem --plan --discard <session>
  *   workitem --feedback [--wi <id>] --rating <1-5> --comment "<text>"
  *   workitem --summary
- *   workitem --lint [wi-id] [--fix]
+ *   workitem --lint [wi-id | <file path>...] [--fix]
+ *   workitem --work [WI#NNN] [--done]          (guard: allow project edits for one WI)
+ *   workitem --unguard [minutes] --reason "<why>" | --end   (user only)
  *   workitem --test [wi-id]
  *   workitem --tools [--install <name> | --uninstall <name> | --detect]
  *   workitem [WI#NNN]            (resume — only when it is the sole argument)
@@ -66,6 +68,32 @@ function findWIRoot(projectRoot) {
 
   // Monorepo — return base, caller must select project
   return wiRoot;
+}
+
+/** An argument that names a file rather than a WI number. */
+function looksLikePath(arg) {
+  return /[\\/]/.test(arg) || /\.md$/i.test(arg);
+}
+
+// --- Monorepo: the selected project (.workitems/active-project.json, local, git-ignored) ---
+
+const ACTIVE_PROJECT = "active-project.json";
+
+function readActiveProject(wiRoot) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(wiRoot, ACTIVE_PROJECT), "utf-8")).name || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeActiveProject(wiRoot, name) {
+  const gi = path.join(wiRoot, ".gitignore");
+  const have = fs.existsSync(gi) ? fs.readFileSync(gi, "utf-8") : "";
+  if (!have.split(/\r?\n/).includes(ACTIVE_PROJECT)) {
+    fs.writeFileSync(gi, (have && !have.endsWith("\n") ? have + "\n" : have) + ACTIVE_PROJECT + "\n");
+  }
+  fs.writeFileSync(path.join(wiRoot, ACTIVE_PROJECT), JSON.stringify({ name, setAt: new Date().toISOString() }, null, 2) + "\n");
 }
 
 function isMonorepo(wiRoot) {
@@ -322,7 +350,8 @@ function parseArgs(argv) {
       parsed.command = "summary";
     } else if (arg === "--lint") {
       parsed.command = "lint";
-      if (i + 1 < args.length && !args[i + 1].startsWith("-")) {
+      // a path (has / or \, or ends in .md) is a file to lint and stays positional
+      if (i + 1 < args.length && !args[i + 1].startsWith("-") && !looksLikePath(args[i + 1])) {
         parsed.flags.wiId = args[++i];
       }
     } else if (arg === "--fix") {
@@ -464,7 +493,16 @@ function handleLint(flags, wiRoot) {
 
   let files = [];
 
-  if (flags.wiId) {
+  if (flags.directFiles) {
+    for (const f of flags.directFiles) {
+      const abs = path.resolve(f);
+      if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+        console.log(`File not found: ${f}`);
+        process.exit(1);
+      }
+      files.push(abs);
+    }
+  } else if (flags.wiId) {
     const matches = lookupWI(wiRoot, flags.wiId);
     if (matches.length === 0) {
       console.log(`WI#${flags.wiId} not found.`);
@@ -714,16 +752,20 @@ function handleProject(flags, wiRoot) {
 
   if (flags.name) {
     if (projects.includes(flags.name)) {
+      writeActiveProject(wiRoot, flags.name);
       console.log(`Project set: ${flags.name}`);
       console.log(`WI root: ${path.join(wiRoot, flags.name)}`);
+      console.log("Other commands use this project until you pick another (stored in .workitems/active-project.json).");
     } else {
       console.log(`Project '${flags.name}' not found.`);
       console.log(`Available: ${projects.join(", ")}`);
       process.exit(1);
     }
   } else {
+    const current = readActiveProject(wiRoot);
+    console.log(current && projects.includes(current) ? `Current project: ${current}` : "No project selected.");
     console.log("Available projects:");
-    projects.forEach((p, i) => console.log(`  ${i + 1}. ${p}`));
+    projects.forEach((p, i) => console.log(`  ${i + 1}. ${p}${p === current ? "  (current)" : ""}`));
     console.log("\nUse: workitem --project <name>");
   }
 }
@@ -879,7 +921,7 @@ function handleEnter() {
   console.log("  --init [--restrict <csv>] [--unrestrict <csv>] [--name <name>]  Setup/repair .workitems/, assign project id");
   console.log("  --version                       Show tool version (and whether an update is published)");
   console.log("  --update [--check | --to <v> | --rollback] [--source <url>]  Update the installed tool from the distribution repo");
-  console.log("  --project [name]                Set active project (monorepo)");
+  console.log("  --project [name]                Select the project other commands use (monorepo; remembered)");
   console.log("  --commit <id> [--message <m>]   Commit WI to .workitems/ git");
   console.log("  --rebase                        Sync project graph with codebase");
   console.log("  --revise                        Catch up: graph + changes since last revise (incl. outside work)");
@@ -892,13 +934,18 @@ function handleEnter() {
   console.log("  --plan [session]                List web planning sessions / show one");
   console.log("  --plan --confirm <session>      Create the WI(s) from a session's drafts and commit");
   console.log("  --plan --discard <session>      Delete a planning session and its drafts");
-  console.log("  --feedback                      Give feedback");
+  console.log("  --feedback [--wi <id>] [--rating <1-5>] [--comment \"<c>\"]  Give feedback");
   console.log("  --summary                       Show project graph summary");
   console.log("  --status [id|group] [--refresh] List WI status / detail / group view");
   console.log("  --group <WI#NNN> <name>         Group a WI (strict 2 positional)");
   console.log("  --lint [id] [--fix]             Validate WI structure");
+  console.log("  --lint <file path>              Validate one WI file (a path: has / or \\, or ends in .md)");
   console.log("  --test [id]                     Run tests for a WI");
-  console.log("  --tools                         Manage project tools");
+  console.log("  --tools [--install <n> | --uninstall <n> | --detect]  Manage project tools");
+  console.log("  --work WI#NNN                   Start implementing a WI (project edits allowed)");
+  console.log("  --work                          Show the active WI");
+  console.log("  --work --done                   Finish: project edits are guarded again");
+  console.log("  --unguard [minutes] --reason \"<why>\"  Allow edits without a WI (user only; --unguard --end stops it)");
   console.log("  WI#NNN                          Resume a workitem (your personal number, see below)");
   console.log("  --whoami [--set <name>]         Show / set your username (stored per machine)");
   console.log("  --login                         Reserved for the portal; explains how identity is set");
@@ -1096,8 +1143,16 @@ function main() {
 
     // For other commands, need to determine project
     const projects = listProjects(wiRoot);
+    const selected = readActiveProject(wiRoot);
     if (projects.length === 1) {
       effectiveWiRoot = path.join(wiRoot, projects[0]);
+    } else if (selected && projects.includes(selected)) {
+      effectiveWiRoot = path.join(wiRoot, selected);
+    } else if (selected) {
+      console.log(`The selected project '${selected}' no longer exists. Pick another:`);
+      projects.forEach((p, i) => console.log(`  ${i + 1}. ${p}`));
+      console.log("\nUse: workitem --project <name>");
+      process.exit(1);
     } else {
       console.log("Monorepo detected. Select a project first:");
       projects.forEach((p, i) => console.log(`  ${i + 1}. ${p}`));

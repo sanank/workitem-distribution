@@ -24,7 +24,7 @@ This table is the command reference: `SKILL.md` routes to these sections, and th
 | `--upgrade [--dry-run]` | Move every v1.0.0 WI to the v1.1.0 identity header (ledger synced first, each file linted, one `.workitems/` commit); `--dry-run` lists the changes and writes nothing. A monorepo upgrades every project | [Upgrading WIs to the identity header](#upgrading-wis-to-the-identity-header) |
 | `--next-id [title]` | Take the next WI number for a WI drafted in the terminal: writes the ledger's `created` row and prints line 1, the owner line and the schema to use. The number is spent even if the draft is dropped | [Ledger](#ledger) |
 | `<free text…>` | Ask "Did you mean a new WI?" — never auto-routed | [Free-Text Input](#free-text-input) |
-| `--project [name]` | Select the project in a monorepo | [Project Selection](#project-selection) |
+| `--project [name]` | Select the project in a monorepo (remembered per clone) | [Project Selection](#project-selection) |
 | `--work WI#NNN` / `--work --done` / `--work` | Mark the WI being implemented (required before project edits) / clear it / show it | [Guard](#guard) |
 | `--unguard [minutes] --reason "<why>"` / `--unguard --end` | **User only.** Lift the edit rule (default 30, max 1440 min), logged; end early | [Guard](#guard) |
 | `--commit <WI#NNN \| NNN> [--message <msg>]` | Lint and commit a WI to the `.workitems/` git | [Commit Workitem](#commit-workitem) |
@@ -33,7 +33,7 @@ This table is the command reference: `SKILL.md` routes to these sections, and th
 | `--status <group>` | WIs linked to a group/branch | [Status](#status) |
 | `--status --refresh` | Rebuild `status.json` from the files | [Status](#status) |
 | `--group <WI#NNN> <name>` | Add a WI to a group (exactly two arguments) | [Grouping](#grouping) |
-| `--lint [WI#NNN] [--fix]` | Validate one WI or all; `--fix` applies safe fixes first. A file outside `.workitems/`: `node "$TOOL_DIR/lint/v1.0.0/linter.js" <file> [--fix]` | [Lint Workitem](#lint-workitem) |
+| `--lint [WI#NNN \| <file path>] [--fix]` | Validate one WI, one file (inside or outside `.workitems/`) or all; `--fix` applies safe fixes first | [Lint Workitem](#lint-workitem) |
 | `--rebase` | Re-scan the project graph and conventions | [Rebase Project Graph](#rebase-project-graph) |
 | `--revise` | Catch up with project changes since the last revise (incl. work outside the WI flow) | [Revise](#revise) |
 | `--doc` | List KB docs, stale docs, undocumented dependencies | [Knowledge Base](#knowledge-base) |
@@ -282,11 +282,11 @@ When `.workitems/` already exists:
 
 `/workitem --project [name]`
 
-- In a monorepo, sets the active project context for the session.
-- If `[name]` is provided: set directly.
-- If omitted: show interactive picker listing available projects.
-- Once set, all subsequent `/workitem` commands operate within that project.
-- User can switch mid-session by running `--project` again.
+- In a monorepo, selects the project the other commands work on.
+- If `[name]` is provided: select it. The choice is stored in `.workitems/active-project.json` (`{ name, setAt }`, per clone, git-ignored like `active.json`) and stays until another project is selected, across sessions.
+- If omitted: show the current project and the list to pick from.
+- With one project, it is used without selecting. With several and none selected, per-project commands stop with "Select a project first"; a stored name whose folder is gone is an error that lists the projects.
+- `--init` (repair) and `--upgrade` still cover every project.
 - In a single repo: this is implicit, no prompt needed.
 
 ---
@@ -697,12 +697,14 @@ Run state (pid, port) is kept in the global workitem home, not in `.workitems/`.
 
 ## Lint Workitem
 
-`/workitem --lint [WI#NNN] [--fix]`
+`/workitem --lint [WI#NNN | <file path>...] [--fix]`
 
 - If `WI#NNN` provided: lint that specific WI.
+- If a file path is provided (it contains `/` or `\`, or ends in `.md`): lint that file, inside or outside `.workitems/`. A missing file is an error. The ledger checks are skipped.
 - If omitted: lint all WIs in the active project, then check `ledger.jsonl` against the files (once the ledger exists): every WI has a `created` row; a v1.1.0 header's people match the ledger's replay; no duplicate project numbers, and no personal number given twice by one user. A `created` row with no file is a warning (the number stays spent).
 - Uses the lint parser matching the WI's schema version.
-- With `--fix`, first applies the safe fixes: anchor ids that do not match their number, dependency-table anchor references, `dependent`/`annexure` tags, blank lines inside the header.
+- Every checkbox item in Workitems is checked: it needs its anchor line (`<a id="wi-N-N"></a>`) directly above and a metadata line with a valid `kind` (work-item, sub-workitem, task) and `priority` (high, medium, low). A missing anchor, a missing or invalid kind or priority, is an error.
+- With `--fix`, first applies the safe fixes: anchor ids that do not match their number, dependency-table anchor references, `dependent`/`annexure` tags, blank lines inside the header, a missing anchor line (inserted above its item).
 - Reports what needs human input (circular deps, size breaches).
 - Shows one-liner summary: pass / needs attention.
 

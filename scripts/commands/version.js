@@ -78,12 +78,18 @@ const VERSIONS = [
   {
     version: "1.8.0",
     date: "2026-12-21",
-    status: "current",
+    status: "previous",
     notes: "Upgrade existing WIs: workitem --upgrade moves every v1.0.0 WI to the v1.1.0 identity header (WI#NNN, the owner line from the ledger, version 1.1.0) after syncing the ledger; --upgrade --dry-run lists every change first; already-v1.1.0 files are skipped, every upgraded file is linted, and the upgrade is one .workitems commit (roll back with its git; the ledger keeps its own commit); --version and --init point out v1.0.0 files",
+  },
+  {
+    version: "1.8.1",
+    date: "2026-12-22",
+    status: "current",
+    notes: "Fixes: --lint <file path> lints that file (inside or outside .workitems/); --project <name> is remembered in a monorepo (.workitems/active-project.json, git-ignored) and used by every per-project command; status.json no longer shows as modified after --commit or --status --refresh (the entry goes into the same commit, an unchanged entry keeps updatedAt); --commit messages always say WI#NNN; the help screen lists --work, --work --done and --unguard; the linter reports invalid or missing kind/priority values and items without an anchor line, and --fix adds the missing anchor (WI#010)",
   },
 ];
 
-const CURRENT_VERSION = "1.8.0";
+const CURRENT_VERSION = "1.8.1";
 
 // WI file schema version — separate from the tool version. 1.1.0 (tool 1.7.0)
 // added the identity header; v1.0.0 files are still read and linted.

@@ -1,22 +1,22 @@
 {
   "name": "workitem",
-  "version": "1.8.0",
-  "commit": "ec0cc635e6785976e71d9c993df74c220945bdf0",
-  "builtAt": "2026-12-21T12:47:42.363Z",
-  "date": "2026-12-21",
-  "notes": "Upgrade existing WIs: workitem --upgrade moves every v1.0.0 WI to the v1.1.0 identity header (WI#NNN, the owner line from the ledger, version 1.1.0) after syncing the ledger; --upgrade --dry-run lists every change first; already-v1.1.0 files are skipped, every upgraded file is linted, and the upgrade is one .workitems commit (roll back with its git; the ledger keeps its own commit); --version and --init point out v1.0.0 files",
+  "version": "1.8.1",
+  "commit": "2143cf66cc9692220960e8995abcca5dc6ed1232",
+  "builtAt": "2026-12-23T06:19:09.397Z",
+  "date": "2026-12-22",
+  "notes": "Fixes: --lint <file path> lints that file (inside or outside .workitems/); --project <name> is remembered in a monorepo (.workitems/active-project.json, git-ignored) and used by every per-project command; status.json no longer shows as modified after --commit or --status --refresh (the entry goes into the same commit, an unchanged entry keeps updatedAt); --commit messages always say WI#NNN; the help screen lists --work, --work --done and --unguard; the linter reports invalid or missing kind/priority values and items without an anchor line, and --fix adds the missing anchor (WI#010)",
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "2b34e952ae3980fe8af02f1338bea2af2975f7d0ae75dc720e74c12731895c94"
+      "sha256": "9cc8e6ee6a2a197651dfeb76e997408f56e9eb5d293d5f5eb8689450c5f32d9c"
     },
     {
       "path": "scripts/cli.js",
-      "sha256": "b86dfa6451b69cae53c749f22739da9aebefc826684413669d9335648adf67d3"
+      "sha256": "f2c17b2cc4425a0b4ff1ac94c3f994679020fd802292e0a7c7d246e5e4869194"
     },
     {
       "path": "scripts/commands/commit.js",
-      "sha256": "ccc53d3fc02fddd4cb857ef212c6e70ddc01c8205d0b2aa77711278eea42b5ff"
+      "sha256": "f38a033ef6d6bacc7d2801326ea7129984d7be4fec84ffbdc6b1b861e57be35f"
     },
     {
       "path": "scripts/commands/connect.js",
@@ -72,7 +72,7 @@
     },
     {
       "path": "scripts/commands/version.js",
-      "sha256": "fc54186fb30620f2fa6d1e7ff25a34689563d5a2337d23d329446cbfd990b83a"
+      "sha256": "5b4bac5555c820ddf062cb8cd014f0700e92b2d0c1ef3acc8e380089744fb966"
     },
     {
       "path": "scripts/connect/client/app.js",
@@ -260,7 +260,7 @@
     },
     {
       "path": "scripts/lint/v1.0.0/linter.js",
-      "sha256": "d33bdd2b14e36d115530e364a775cbcd08ce865405f309781190db61ca3b784c"
+      "sha256": "1c67cdb710187b4d733c8cd6976a3961c8945c5ff31c13867956fc0aea45bdab"
     },
     {
       "path": "scripts/scanner/project-scanner.js",
@@ -276,7 +276,7 @@
     },
     {
       "path": "scripts/skill/workitem.md",
-      "sha256": "e9f25c47bfcbb3bc1a90b5c5e9203fe60ec4d312b35ea97b69f948f08f07daf0"
+      "sha256": "1fe806961d6152d7c6b9437b9c28619037bbdf1f79cf588e5755b3cecf437a2d"
     },
     {
       "path": "scripts/templates/v1.0.0/example.md",
@@ -336,7 +336,7 @@
     },
     {
       "path": "scripts/utils/wi-utils.js",
-      "sha256": "a3cf1bea87b6924ff7cce50603bdae80afc2435814b22aab28e67974e69b06b1"
+      "sha256": "97d6958683c320e56ed9cdc6a89e669fa1f3689013ec01866ad8ac1fe146688b"
     },
     {
       "path": "install.js",

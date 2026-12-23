@@ -1,7 +1,7 @@
 ---
 name: workitem
 description: "Understand, plan, track, and implement features/tasks/bugs with structured guardrails"
-argument-hint: "[--new [title] | [--team|--me|--user <name>] WI#NNN | --whoami [--set <name>] | --assign|--add-coworker|--add-reviewer|--unassign <user> WI#NNN | --reassign <from> <to> WI#NNN | --next-id [title] | --upgrade [--dry-run] | --work [WI#NNN] [--done] | --status [id|group] [--refresh] | --commit <id> [--message <msg>] | --lint [id] [--fix] | --group <WI#NNN> <name> | --revise | --rebase | --doc [name] [--kind <k>] | --doc --group <name> [slug...] | --doc --revise [selector...] | --doc --diff <slug> | --connect [--port <n>] [--list] [--stop] | --plan [<session>] [--confirm|--discard] | --init [--restrict <csv>] [--unrestrict <csv>] [--name <name>] | --project <name> | --feedback [--wi <id>] | --summary | --tools | --version | --update [--check | --to <v> | --rollback] | --test [id]]"
+argument-hint: "[--new [title] | [--team|--me|--user <name>] WI#NNN | --whoami [--set <name>] | --assign|--add-coworker|--add-reviewer|--unassign <user> WI#NNN | --reassign <from> <to> WI#NNN | --next-id [title] | --upgrade [--dry-run] | --work [WI#NNN] [--done] | --status [id|group] [--refresh] | --commit <id> [--message <msg>] | --lint [id | <file path>] [--fix] | --group <WI#NNN> <name> | --revise | --rebase | --doc [name] [--kind <k>] | --doc --group <name> [slug...] | --doc --revise [selector...] | --doc --diff <slug> | --connect [--port <n>] [--list] [--stop] | --plan [<session>] [--confirm|--discard] | --init [--restrict <csv>] [--unrestrict <csv>] [--name <name>] | --project <name> | --feedback [--wi <id>] | --summary | --tools | --version | --update [--check | --to <v> | --rollback] | --test [id]]"
 allowed-tools:
   # Tool scripts
   - Bash(node *)
@@ -58,7 +58,7 @@ Parse `$ARGUMENTS` and route by the **first** argument:
 | `--unguard …` | § Guard — **user only**; never run it yourself |
 | `--status [WI#NNN \| group] [--refresh]` | § Status |
 | `--commit <id> [--message <msg>]` | § Commit Workitem |
-| `--lint [id] [--fix]` | § Lint Workitem |
+| `--lint [id \| <file path>] [--fix]` | § Lint Workitem |
 | `--group <WI#NNN> <name>` | § Grouping |
 | `--revise` | § Revise |
 | `--rebase` | § Rebase Project Graph |

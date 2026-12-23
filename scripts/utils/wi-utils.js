@@ -380,11 +380,21 @@ function statusEntryFromWI(wiFilePath) {
   };
 }
 
+/** Two status entries match when they differ at most in updatedAt. */
+function sameEntry(a, b) {
+  if (!a || !b) return false;
+  const { updatedAt: _a, ...x } = a;
+  const { updatedAt: _b, ...y } = b;
+  return JSON.stringify(x) === JSON.stringify(y);
+}
+
 function upsertStatusEntry(wiRoot, wiFilePath) {
   const index = readStatusIndex(wiRoot);
   const entry = statusEntryFromWI(wiFilePath);
   if (!entry.id) return index;
   const key = normalizeWIKey(entry.id.replace(/^#/, ""));
+  // keep updatedAt (and the file) unchanged when nothing else changed
+  if (sameEntry(index[key], entry)) return index;
   index[key] = entry;
   writeStatusIndex(wiRoot, index);
   return index;
@@ -401,6 +411,7 @@ function removeStatusEntry(wiRoot, wiId) {
 }
 
 function refreshStatusIndex(wiRoot) {
+  const before = readStatusIndex(wiRoot);
   const index = {};
   const dateFolders = listDateFolders(wiRoot);
   const liveKeys = new Set();
@@ -412,7 +423,7 @@ function refreshStatusIndex(wiRoot) {
       const entry = statusEntryFromWI(filePath);
       if (!entry.id) continue;
       const key = normalizeWIKey(entry.id.replace(/^#/, ""));
-      index[key] = entry;
+      index[key] = sameEntry(before[key], entry) ? before[key] : entry;
       liveKeys.add(key);
     }
   }
