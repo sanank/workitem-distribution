@@ -1,0 +1,5 @@
+{
+  "hibernateSeconds": 30,
+  "idleStopHours": 8,
+  "keepAlive": null
+}

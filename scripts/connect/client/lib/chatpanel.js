@@ -6,6 +6,7 @@
 import { stream } from "./api.js";
 import { h, copyIconButton } from "./dom.js";
 import { renderMarkdown } from "./markdown.js";
+import { bindDraft, clearDraft } from "./drafts.js";
 
 const STATES = new Map();
 
@@ -26,6 +27,7 @@ function stateFor(key, history) {
  *   onDone()         — after each agent turn
  *   onReady(api)     — api.ask(text) lets the page send messages (e.g. "Draft now")
  *   compact          — no page header (embedded in another page)
+ *   draftKey         — autosave unsent text under this key (lib/drafts.js)
  * }
  */
 export function chatPanel(opts) {
@@ -62,8 +64,10 @@ export function chatPanel(opts) {
     stop.hidden = !b;
   };
 
+  /** Send a message. Resolves true once the server accepted it (first event), false if it failed before that. */
   async function ask(text) {
-    if (!text.trim() || state.busy || opts.disabled) return;
+    if (!text.trim() || state.busy || opts.disabled) return false;
+    let accepted = false;
     state.messages.push({ role: "user", text, done: true, tools: [] });
     const reply = { role: "agent", text: "", tools: [], error: null, done: false };
     state.messages.push(reply);
@@ -83,6 +87,10 @@ export function chatPanel(opts) {
         opts.endpoint,
         opts.serverSession ? { message: text } : { message: text, sessionId: state.sessionId },
         (event, data) => {
+          if (!accepted) {
+            accepted = true;
+            if (opts.draftKey) clearDraft(opts.draftKey); // the server has the message now
+          }
           if (event === "session" && data.sessionId && !opts.serverSession) {
             state.sessionId = data.sessionId;
             sessionStorage.setItem(opts.sessionKey, data.sessionId);
@@ -113,6 +121,7 @@ export function chatPanel(opts) {
       state.controller = null;
       if (opts.onDone) opts.onDone();
     }
+    return accepted;
   }
 
   const form = h(
@@ -122,7 +131,10 @@ export function chatPanel(opts) {
         e.preventDefault();
         const text = input.value;
         input.value = "";
-        ask(text);
+        ask(text).then((ok) => {
+          // Not delivered (server down, error): give the text back; its draft is still saved
+          if (!ok && text.trim() && !input.value) input.value = text;
+        });
       },
     },
     input,
@@ -161,6 +173,7 @@ export function chatPanel(opts) {
   // Open at the latest message once the panel is on the page
   requestAnimationFrame(() => requestAnimationFrame(() => (list.scrollTop = list.scrollHeight)));
   if (opts.prefill) input.value = opts.prefill;
+  if (opts.draftKey && !opts.disabled) bindDraft(input, opts.draftKey, { hintAfter: form });
   if (!opts.disabled) {
     queueMicrotask(() => {
       input.focus();

@@ -19,6 +19,8 @@
  *   workitem --doc --revise [<selector|slug>...] [--bump patch|minor|major]
  *   workitem --doc --diff <slug> [from] [to]
  *   workitem --connect [--port <n>] [--no-open] [--list] [--stop] [--foreground]
+ *   workitem --connect --keep-alive <HH:MM-HH:MM|off> | --idle-stop <hours|0> | --hibernate-after <s>
+ *   workitem --connect --lifetime-reset [key] | --reset-token
  *                                              (one shared web view for all projects)
  *   workitem --plan [<session>]                (planning sessions from the web view)
  *   workitem --plan --confirm <session>        (turn a session's drafts into WI(s), commit)
@@ -231,6 +233,15 @@ function parseArgs(argv) {
       parsed.flags.stop = true;
     } else if (arg === "--foreground") {
       parsed.flags.foreground = true;
+    } else if (arg === "--keep-alive" || arg === "--idle-stop" || arg === "--hibernate-after") {
+      // connect lifetime settings; the value is validated by utils/connect-settings.js
+      const key = { "--keep-alive": "keepAlive", "--idle-stop": "idleStopHours", "--hibernate-after": "hibernateSeconds" }[arg];
+      parsed.flags.lifetimeSet = parsed.flags.lifetimeSet || {};
+      parsed.flags.lifetimeSet[key] = i + 1 < args.length ? args[++i] : "";
+    } else if (arg === "--lifetime-reset") {
+      parsed.flags.lifetimeReset = i + 1 < args.length && !args[i + 1].startsWith("-") ? args[++i] : true;
+    } else if (arg === "--reset-token") {
+      parsed.flags.resetToken = true;
     } else if (arg === "--restrict") {
       if (i + 1 < args.length) {
         parsed.flags.restrict = args[++i].split(",").map((s) => s.trim()).filter(Boolean);
@@ -930,7 +941,12 @@ function handleEnter() {
   console.log("  --doc --revise [selector...]    Revise docs (no selector: show options)");
   console.log("  --doc --diff <slug> [from] [to] Compare doc drafts");
   console.log("  --connect [--port n] [--no-open] Open this project in the shared web view (all projects, one server)");
-  console.log("  --connect --list | --stop       List registered projects / stop the shared server");
+  console.log("  --connect --list | --stop       Server state, lifetime, registered projects / stop the shared server");
+  console.log("  --connect --keep-alive <HH:MM-HH:MM|off>  Daily window in which the server never stops");
+  console.log("  --connect --idle-stop <hours|0> Stop after this long idle outside the window (0 = never)");
+  console.log("  --connect --hibernate-after <s> Release heavy parts after this many seconds with no page");
+  console.log("  --connect --lifetime-reset [key] Drop your value(s) so the preset applies (keep-alive, idle-stop, hibernate-after)");
+  console.log("  --connect --reset-token         New connect token (open pages reload once)");
   console.log("  --plan [session]                List web planning sessions / show one");
   console.log("  --plan --confirm <session>      Create the WI(s) from a session's drafts and commit");
   console.log("  --plan --discard <session>      Delete a planning session and its drafts");

@@ -1,5 +1,6 @@
 import { get, PROJECT_ID } from "../lib/api.js";
 import { chatPanel } from "../lib/chatpanel.js";
+import { draftKey } from "../lib/drafts.js";
 
 // Project chat. `#/chat?ask=<text>` pre-fills the box ("Ask about this" buttons).
 export async function render(_params, query) {
@@ -10,6 +11,7 @@ export async function render(_params, query) {
   return chatPanel({
     endpoint: "/api/chat",
     sessionKey: `connect-session:${PROJECT_ID}`,
+    draftKey: draftKey({ projId: PROJECT_ID, view: "chat", field: "message" }),
     title: "Ask the agent",
     intro: "The agent answers from this project's workitems, docs, graph and code using read-only tools. It runs your local Claude Code.",
     placeholder: "Ask about past work, docs or the project… (Enter to send, Shift+Enter for a new line)",

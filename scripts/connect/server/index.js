@@ -9,8 +9,9 @@
  * Security (it is a local server that can start an agent):
  *   - binds to 127.0.0.1 only
  *   - rejects requests whose Host header is not localhost/127.0.0.1 (DNS rebinding)
- *   - every /api call needs the per-run token that is injected into index.html;
- *     other sites cannot read that page, so they cannot call the API
+ *   - every /api call needs the connect token that is injected into index.html;
+ *     other sites cannot read that page, so they cannot call the API. The token
+ *     persists across restarts (hub.js, connect-session.json) so open tabs keep working
  *   - /healthz (no data) lets the CLI recognise its own server
  *
  * New features (e.g. cross-agent messaging, GUI planning) add routes in routes.js.
@@ -54,11 +55,16 @@ const MIME = {
   ".ico": "image/x-icon",
 };
 
-function createServer() {
-  const token = crypto.randomBytes(24).toString("hex");
-  const info = { startedAt: new Date().toISOString(), port: null };
+/**
+ * createServer({ token }) — `token` is the persisted connect token (hub.js); a random
+ * one is made when none is given (tests). `info.lifecycle` is set by hub.js once the
+ * lifecycle exists: /healthz and the presence `hello` report its state.
+ */
+function createServer({ token = crypto.randomBytes(24).toString("hex") } = {}) {
+  const info = { startedAt: new Date().toISOString(), port: null, lifecycle: null };
   const table = require("./routes").routes(info);
-  const activity = createActivity();
+  const lifecycleStatus = () => (info.lifecycle ? info.lifecycle.status() : { state: "active", stopsAt: null });
+  const activity = createActivity({ status: lifecycleStatus, onActive: () => info.lifecycle && info.lifecycle.wake() });
   const watcher = createWatcher();
 
   const server = http.createServer(async (req, res) => {
@@ -70,7 +76,7 @@ function createServer() {
 
     const url = new URL(req.url, "http://localhost");
 
-    if (url.pathname === "/healthz") return json(res, 200, { app: APP, pid: process.pid, ...versionInfo() });
+    if (url.pathname === "/healthz") return json(res, 200, { app: APP, pid: process.pid, ...versionInfo(), ...lifecycleStatus() });
 
     // Presence: one long-lived event stream per open page. EventSource cannot send
     // headers, so this route alone takes the token as a query parameter.
@@ -118,7 +124,7 @@ function createServer() {
     serveStatic(url.pathname, res, token);
   });
 
-  return { server, token, info, activity };
+  return { server, token, info, activity, watcher };
 }
 
 /**
@@ -179,6 +185,13 @@ function createWatcher() {
         if (!p.clients.size) stop(id);
       });
     },
+    /** Close every watcher and pending debounce timer (hibernation); subscribe re-creates them. */
+    stopAll() {
+      for (const id of [...projects.keys()]) stop(id);
+    },
+    get size() {
+      return projects.size;
+    },
   };
 }
 
@@ -186,7 +199,7 @@ function createWatcher() {
  * Tracks whether anyone is using the server: open pages (presence streams)
  * and in-flight API requests (e.g. a chat answer being generated).
  */
-function createActivity() {
+function createActivity({ status = () => ({}), onActive = () => {} } = {}) {
   const clients = new Set();
   let inflight = 0;
   let lastActive = Date.now();
@@ -194,8 +207,10 @@ function createActivity() {
 
   return {
     presence(req, res) {
+      touch();
+      onActive(); // wake from hibernation before saying hello, so `state` is current
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache", Connection: "keep-alive" });
-      res.write(`event: hello\ndata: ${JSON.stringify({ pid: process.pid })}\n\n`);
+      res.write(`event: hello\ndata: ${JSON.stringify({ pid: process.pid, ...status() })}\n\n`);
       // Comment pings keep proxies/OS from timing the idle stream out
       const ping = setInterval(() => res.write(": ping\n\n"), 15000);
       clients.add(res);
@@ -209,6 +224,7 @@ function createActivity() {
     begin(res) {
       inflight++;
       touch();
+      onActive();
       res.on("close", () => {
         inflight--;
         touch();
@@ -216,7 +232,7 @@ function createActivity() {
     },
     /** ms since the last client left / request finished; 0 while anyone is connected or busy. */
     idleFor() {
-      return clients.size || inflight > 0 ? 0 : Date.now() - lastActive;
+      return clients.size || inflight > 0 ? 0 : Math.max(0, Date.now() - lastActive);
     },
     get clients() {
       return clients.size;

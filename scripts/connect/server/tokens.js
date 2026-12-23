@@ -180,4 +180,9 @@ function tokens(ctx) {
   };
 }
 
-module.exports = { tokens, transcriptDir, encodeProjectPath };
+/** Drop the parsed-transcript cache (the server does this when it hibernates). */
+function clearCache() {
+  CACHE.clear();
+}
+
+module.exports = { tokens, transcriptDir, encodeProjectPath, clearCache };

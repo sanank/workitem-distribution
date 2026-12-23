@@ -42,7 +42,10 @@ This table is the command reference: `SKILL.md` routes to these sections, and th
 | `--doc --revise [<selector \| slug>…] [--bump patch\|minor\|major]` | Next draft of docs; no selector → lists the choices | [Knowledge Base](#knowledge-base) |
 | `--doc --diff <slug> [from] [to]` | Compare two drafts of a doc | [Knowledge Base](#knowledge-base) |
 | `--connect [--port <n>] [--no-open] [--foreground]` | Open the project in the shared web view (default port 4560) | [Connect](#connect) |
-| `--connect --list` / `--connect --stop` | Server status and registered projects / stop the shared server | [Connect](#connect) |
+| `--connect --list` / `--connect --stop` | Server state, lifetime values and registered projects / stop the shared server | [Connect](#connect) |
+| `--connect --keep-alive <HH:MM-HH:MM\|off>` / `--idle-stop <hours\|0>` / `--hibernate-after <seconds>` | Set one server lifetime value in your config | [Lifetime](#lifetime) |
+| `--connect --lifetime-reset [keep-alive\|idle-stop\|hibernate-after]` | Drop your value(s) so the preset applies again | [Lifetime](#lifetime) |
+| `--connect --reset-token` | New connect token (a running server restarts on its port; open pages reload once) | [Security](#security) |
 | `--plan [<session>]` | List planning sessions from the web view / show one | [Connect](#connect) |
 | `--plan --confirm <session>` / `--plan --discard <session>` | Turn a session's drafts into WIs and commit / delete the session | [Connect](#connect) |
 | `--feedback [--wi <WI#NNN>] --rating <1-5> --comment "<text>"` | Record feedback (ask the user for rating and comment first) | [Feedback Collection](#feedback-collection) |
@@ -550,22 +553,41 @@ One shared local server for every project on the machine. `/workitem --connect` 
 | Command | Behaviour |
 | --- | --- |
 | `--connect [--port n] [--no-open]` | Register this folder's project(s), start the server if needed (default port 4560, next free port if taken), open the page. Monorepo root: registers every project and opens the project list |
-| `--connect --list` | Server status and all registered projects (missing folders flagged) |
-| `--connect --stop` | Stop the shared server now (normally not needed — see Lifetime) |
+| `--connect --list` | Server state (active / hibernating), each lifetime value with its source (preset / user / env), the earliest stop time, and all registered projects (missing folders flagged) |
+| `--connect --stop` | Stop the shared server now (normally not needed — see Lifetime). Token and port are kept |
 | `--connect --foreground` | Run the server in this terminal (debugging) |
+| `--connect --keep-alive <HH:MM-HH:MM\|off>` | Daily window (local time, may cross midnight) in which the server never stops |
+| `--connect --idle-stop <hours\|0>` | Hours idle outside the window before the server stops (`0` = never) |
+| `--connect --hibernate-after <seconds>` | Seconds with no page before the server hibernates (at least 10) |
+| `--connect --lifetime-reset [key]` | Remove your value for `keep-alive`, `idle-stop` or `hibernate-after` (no key: all) so the preset applies again |
+| `--connect --reset-token` | Rotate the connect token (see Security) |
 
 ### Lifetime
 - Each open page holds one presence stream (`GET /api/presence`, server-sent events). An open stream or a running API request (e.g. a chat answer) counts as activity.
-- The server stops itself after **30 seconds** with no open page and no running request. A freshly started server waits 60 seconds for its first page (browser start-up). `WORKITEM_CONNECT_IDLE_SECONDS` changes the limit; `0` turns idle shutdown off.
-- Closing the last tab, quitting the browser or the machine sleeping all close the stream, so no beacon or heartbeat is needed (both are unreliable: beacons are often not sent when a tab is killed, and timers are throttled in background tabs).
-- If the server goes away while a page is open, the page shows a banner: run `workitem --connect` again, then reload.
+- **Hibernate, don't exit.** After `hibernate-after` seconds (preset **30**) with no open page and no running request, the server **hibernates**: it closes its file watchers and drops the transcript cache, but keeps listening with the same token. The next page or `/api` call wakes it (`active` again; watchers come back when a page subscribes) — no reload.
+- **Stop only after a long idle.** The process exits once it has been idle for `idle-stop` hours (preset **8**, `0` = never) **outside** the optional daily **keep-alive window** (e.g. 09:00–19:00, local time, may cross midnight). Inside the window it never stops (hibernation still happens); idle time inside the window does not count toward stopping. `--stop`, a reboot or a tool update still stop it.
+- **Why a long hard-stop and not "until the last tab closes":** sleeping laptops, browser sleeping tabs / Memory Saver and network blips also close the presence stream, and the server cannot tell a sleeping tab from a closed one. Hibernation is cheap, so a long idle-stop is the closest safe version.
+- A freshly started server waits 60 seconds for its first page (browser start-up) before hibernating or stopping.
+- Closing the last tab, quitting the browser or the machine sleeping all close the stream, so no beacon or heartbeat is needed (both are unreliable: beacons are often not sent when a tab is killed, and timers are throttled in background tabs). Hibernation does not need one either.
+- **Timers:** one `unref()`'d lifecycle tick (every 5s, `connect/server/lifecycle.js`) handles hibernate, idle-stop, the window and the config re-read; deadlines are wall-clock times compared on each tick, so they stay right after the machine sleeps. No hour-long `setTimeout`.
+- `/healthz` and the presence `hello` event report `state` (`active` / `hibernating`) and `stopsAt` (null inside the window, while a page is open, or when idle-stop is 0); the page footer shows "Server: active · stays alive until 19:00" or "· stops after 8h idle".
+- **Lifetime config = preset + your config, merged:**
+
+  | Layer | Where | Written by |
+  | --- | --- | --- |
+  | Preset | `connect/server/lifetime-preset.json` (`hibernateSeconds`, `idleStopHours`, `keepAlive`) | releases only — never at runtime |
+  | User config | `~/.workitem/connect-settings.json` — **only the keys you changed** | `--keep-alive` / `--idle-stop` / `--hibernate-after` / `--lifetime-reset`, or page Settings ⚙ › Server lifetime (`GET`/`POST /api/connect/settings`) |
+  | Env | `WORKITEM_CONNECT_IDLE_SECONDS` (hibernate, `0` = never), `WORKITEM_CONNECT_IDLE_STOP_HOURS` | the shell (tests, debugging) |
+
+  Effective value = preset, overridden key by key by the user config, then by env. A running server re-reads it every minute (immediately after a Settings save), so no restart is needed. Because the user file stays sparse, a release that changes a preset reaches every key you never set, and an update never overwrites what you did set. Invalid keys in the user file are ignored with a warning in `connect.log`. Settings apply to the shared server — all projects and browsers.
+- **The page reconnects by itself** (`keepPresence` in `connect/client/lib/api.js`): while the stream is down the banner says "Reconnecting…" and the browser retries; when the stream closes for good the page polls `/healthz` (2s, 4s … 30s) and reopens presence as soon as the server is back with the same token — no reload, nothing lost. Waking a hibernating server needs no user action. Only after 30s without a server does the banner say "Server stopped — run `workitem --connect`; this tab reconnects by itself". Token and port persist (see Security), so a restarted server answers the old tab at the same URL; if the token really changed (`--reset-token`) the page saves unsent text, says "Server restarted with a new key — reloading, your text is kept" and reloads once.
 - **Version check:** the server remembers the version it started with and compares it with the version installed on disk (`/healthz`). If the tool was updated while it was running, pages show "The connect server is running vX, but vY is installed" instead of failing on missing routes. Installing a new version (`install.js`, also run by `npm run release`) stops a connect server that runs from the installed skill before the swap and starts it again after (servers running from another copy are left alone); open pages reload themselves.
 - Sessions should not run `--connect --stop` routinely: the server is shared, so one project's stop closes the page for all of them.
 
 ### Project identity and the global registry
 - Every project has a **project id** and a **name** in `.workitems/meta.json` (`projectId`, `projectName`). The id looks like `<slug>-<6 hex>` (e.g. `shop-api-0fe185`), never changes, and is what the URL carries (`?projId=`). The name is for display and can change.
 - `--init` assigns the id (new projects and repair mode) and fixes it: missing or malformed id → new id; a copied folder whose id is still used by the original → new id; a moved project → registry path updated. `--init --name "<name>"` sets the name; in a monorepo use `--name "<project>=<name>[,<project>=<name>]"`.
-- The global workitem home (`~/.workitem/`, override with `WORKITEM_HOME`) links ids to folders: `projects.json` (registry), `connect.json` (running server pid/port), `connect.log`.
+- The global workitem home (`~/.workitem/`, override with `WORKITEM_HOME`) links ids to folders: `projects.json` (registry), `connect.json` (running server pid/port), `connect-session.json` (token and last port, kept across restarts), `connect-settings.json` (your lifetime values), `connect.log`.
 - `--connect` only registers projects that already have an id; it never rewrites `meta.json`.
 
 ### What it shows
@@ -610,6 +632,8 @@ Built from the WI format itself (the linter's parsers, `connect/server/wi-struct
 - **Left navigation:** every link has an icon. The toggle at the bottom of the nav (or `[`) collapses it to an icon rail (labels become tooltips and stay readable by screen readers) and expands it again; the choice is kept per browser and applied before first paint. Below 900px wide the nav is always the rail, and the toggle opens the full nav as an overlay that closes on a link click, Esc or a click outside (not saved).
 - **Keyboard (`?` lists them):** `/` search · `g o` overview · `g w` workitems · `g d` docs · `g p` graph · `g t` tokens · `g a` ask · `g h` home · `g g` guide · `r` refresh · `[` collapse/expand the left nav · `Esc` close a dialog or the nav overlay.
 - **Docs "Mentioned in":** WIs whose text mentions the doc's slug, title or package name as a whole word (case-insensitive).
+- **Unsent text autosave** (`connect/client/lib/drafts.js`): every chat box (Ask, project chat, planning and Lab conversations) and the new-plan description and new-Lab brief are saved while you type (500 ms debounce, and when the tab is hidden or closed) under a stable key `connect-draft:<projId|home>:<view>:<field>[:<session id>]`. After a refresh the text comes back into an empty field with "Restored unsent text · Discard" (a prefilled "Ask about this" question wins). A draft is cleared once the server accepts the message (or the plan/Lab session is created); if a send fails, the text goes back into the box. Drafts older than 7 days are pruned; text over 100 KB is not saved.
+- **One tab per project:** `--connect` opens the page with `&launch=<nonce>`. The new tab asks on `BroadcastChannel("workitem-connect")` for a tab with the same project (or the home page); an open tab answers within 500 ms, reconnects its presence, flashes its title and focuses itself where the browser allows, and the new tab closes itself. If the browser refuses to close it, it shows "Already open in another tab" with **Use this tab instead**. With no answer the new tab drops `launch` from its URL and carries on (`connect/client/lib/handoff.js`).
 
 ### Planning (`#/plan`)
 Plan a new WI with the agent in the page: **Plan → Debate → Draft → Review → Confirm**.
@@ -635,15 +659,20 @@ Usage is counted once per API response (transcripts repeat a response across lin
 ### Security
 - Binds to `127.0.0.1`; rejects requests whose `Host` is not localhost (DNS rebinding).
 - Every agent the web view starts (project chat, tool chat, planning) runs `claude -p --restricted`: your user/project/local Claude settings are ignored (so the project's `Write(.workitems/*)` / `Bash(...)` allow rules don't apply), command-running tools are removed, and file tools are confined to its working folders. The chats get only Read/Glob/Grep; planning additionally gets `Edit` inside its own draft folder.
-- Every `/api` call needs a random per-run token injected into the page; other sites cannot read the page, so they cannot call the API.
+- Every `/api` call needs the connect token injected into the page; other sites cannot read the page, so they cannot call the API.
+- The token **persists** in `~/.workitem/connect-session.json` (user-only permissions, same trust level as `projects.json`) with the last port, so a restart keeps open tabs working. This does not widen exposure: the server still binds to 127.0.0.1 and checks `Host`. `--connect --reset-token` revokes it: a new token, a running server restarts on the same port, open pages reload once. `--connect --stop` keeps it.
 - Project routes need `?projId=`; unknown ids get 404, moved/deleted projects 410.
 - Read-only: no endpoint writes to `.workitems/` or the project.
+- Unsent-text drafts stay in the browser's `localStorage` — never sent to the server — and are pruned after 7 days.
 
 ### Code layout
 ```
 connect/
 ├── server/            # node:http, no dependencies; runs under Node or Bun
 │   ├── hub.js         # shared server entry point (started detached by --connect)
+│   ├── lifecycle.js   # active → hibernating → stopping; keep-alive window maths
+│   ├── lifetime-preset.json # shipped lifetime preset (merged with utils/connect-settings.js)
+│   ├── connect-session.js   # persisted token + last port
 │   ├── index.js       # static files, token + host checks, projId resolution, route dispatch, port fallback
 │   ├── routes.js      # API table — add routes here (e.g. cross-agent messaging, GUI planning)
 │   ├── data.js        # read-only views over .workitems/

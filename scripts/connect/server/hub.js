@@ -5,11 +5,20 @@
  *   node connect/server/hub.js [--port <n>]
  *
  * Writes its pid/port to <workitem home>/connect.json and removes it on exit.
+ * Token and last port persist in connect-session.json, so a restart serves open
+ * tabs at the same URL with the same token.
+ *
+ * Lifetime (lifecycle.js): after `hibernateSeconds` with no page the server releases
+ * its heavy parts but keeps serving; it exits only after `idleStopHours` idle outside
+ * the daily keep-alive window. Values: preset + user config + env (utils/connect-settings.js).
  */
 
 const fs = require("fs");
 const path = require("path");
 const { createServer, listen } = require("./index");
+const { createLifecycle } = require("./lifecycle");
+const session = require("./connect-session");
+const { clearCache } = require("./tokens");
 const { ensureHome } = require("../../utils/registry");
 
 const DEFAULT_PORT = 4560;
@@ -18,29 +27,38 @@ function stateFile() {
   return path.join(ensureHome(), "connect.json");
 }
 
-// Stop when no page has been connected (and no request running) for this long.
-// WORKITEM_CONNECT_IDLE_SECONDS=0 disables idle shutdown.
-const IDLE_SECONDS = process.env.WORKITEM_CONNECT_IDLE_SECONDS !== undefined ? Number(process.env.WORKITEM_CONNECT_IDLE_SECONDS) : 30;
-// A fresh server waits this long for the first page (browser start-up).
-const STARTUP_GRACE_SECONDS = Math.max(IDLE_SECONDS, 60);
+const log = (msg) => console.log(`[${new Date().toISOString()}] ${msg}`);
 
+/**
+ * Start the server. `port` (explicit --port) wins; otherwise the last port from
+ * connect-session.json, then the default — the next free port only if that one is taken.
+ */
 async function startHub({ port } = {}) {
-  const { server, info, activity } = createServer();
-  const actual = await listen(server, Number(port) || DEFAULT_PORT);
+  const sess = session.load();
+  const { server, info, activity, watcher } = createServer({ token: sess.token });
+  const actual = await listen(server, Number(port) || sess.port || DEFAULT_PORT);
   info.port = actual;
+  session.savePort(actual);
 
-  if (IDLE_SECONDS > 0) {
-    activity.graceUntil(Date.now() + (STARTUP_GRACE_SECONDS - IDLE_SECONDS) * 1000);
-    const timer = setInterval(() => {
-      if (activity.idleFor() >= IDLE_SECONDS * 1000) {
-        clearInterval(timer);
-        console.log(`[${new Date().toISOString()}] no page connected for ${IDLE_SECONDS}s — stopping`);
-        server.close();
-        process.exit(0);
-      }
-    }, 1000);
-    timer.unref();
-  }
+  const exit = () => {
+    lifecycle.stop();
+    server.close();
+    if (server.closeAllConnections) server.closeAllConnections(); // presence streams
+    process.exit(0);
+  };
+
+  const lifecycle = createLifecycle({
+    activity,
+    log,
+    onHibernate: () => {
+      watcher.stopAll();
+      clearCache();
+    },
+    onStop: exit,
+  });
+  info.lifecycle = lifecycle;
+  lifecycle.start();
+  server.on("close", () => lifecycle.stop());
 
   const sf = stateFile();
   fs.writeFileSync(sf, JSON.stringify({ pid: process.pid, port: actual, startedAt: info.startedAt, toolDir: path.resolve(__dirname, "..", "..") }, null, 2));
@@ -52,18 +70,17 @@ async function startHub({ port } = {}) {
     } catch {}
   };
   process.on("exit", cleanup);
-  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-    process.on(sig, () => {
-      server.close();
-      process.exit(0);
-    });
-  }
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, exit);
 
-  console.log(
-    `[${new Date().toISOString()}] connect server listening on http://localhost:${actual}/ (pid ${process.pid})` +
-      (IDLE_SECONDS > 0 ? `; stops after ${IDLE_SECONDS}s with no page open` : "; idle shutdown off")
+  const st = lifecycle.status();
+  const window = st.keepAlive ? `; kept alive ${st.keepAlive.from}–${st.keepAlive.to}` : "";
+  log(
+    `connect server listening on http://localhost:${actual}/ (pid ${process.pid}); ` +
+      (st.hibernateSeconds > 0 ? `hibernates after ${st.hibernateSeconds}s with no page` : "hibernation off") +
+      (st.idleStopHours > 0 ? `, stops after ${st.idleStopHours}h idle` : ", never stops on idle") +
+      window
   );
-  return { server, port: actual };
+  return { server, port: actual, lifecycle };
 }
 
 if (require.main === module) {

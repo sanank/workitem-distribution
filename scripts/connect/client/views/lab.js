@@ -5,6 +5,7 @@
 import { get, PROJECT_ID, reloadForNewToken } from "../lib/api.js";
 import { h, timeAgo, editorLink } from "../lib/dom.js";
 import { chatPanel } from "../lib/chatpanel.js";
+import { bindDraft, draftKey } from "../lib/drafts.js";
 import { renderMarkdown, diffLines } from "../lib/markdown.js";
 
 const KINDS = ["library", "framework", "service-internal", "service-external", "business-case", "case-study", "project-rule", "other"];
@@ -51,6 +52,7 @@ async function sessionsPage() {
         try {
           const { id } = await send("POST", "/api/lab", { subject: subject.value, kind: kind.value, brief: brief.value });
           sessionStorage.setItem(`lab-autostart:${id}`, "1");
+          draft.clear();
           location.hash = `#/lab/${id}`;
         } catch (ex) {
           err.textContent = ex.message;
@@ -66,6 +68,7 @@ async function sessionsPage() {
     err,
     h("div", { class: "toolbar" }, start, h("span", { class: "muted small" }, "To revise an existing doc, open it and press “Revise in Lab”."))
   );
+  const draft = bindDraft(brief, draftKey({ projId: PROJECT_ID, view: "lab", field: "brief" }));
 
   const row = (s) =>
     h(
@@ -234,6 +237,7 @@ async function workspace(id) {
   const chat = chatPanel({
     endpoint: `/api/lab/${encodeURIComponent(id)}/message`,
     sessionKey: `lab:${PROJECT_ID}:${id}`,
+    draftKey: draftKey({ projId: PROJECT_ID, view: "lab", field: "message", session: id }),
     serverSession: true,
     history: s.messages,
     compact: true,

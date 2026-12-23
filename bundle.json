@@ -1,10 +1,10 @@
 {
   "name": "workitem",
-  "version": "1.9.0",
-  "commit": "4247cb62997bbe7adc00780d15113af92b887a0c",
-  "builtAt": "2026-12-23T08:46:05.779Z",
+  "version": "1.10.0",
+  "commit": "f1d4bd66f911aae928614d7e11fad2148ef0ca1a",
+  "builtAt": "2026-12-23T11:02:54.282Z",
   "date": "2026-12-23",
-  "notes": "Connect UI: click-to-copy on every code block and quote (WI rich and document views, docs, guide, plan drafts, KB Lab, all chats) and \"Copy message\" on chat messages (WI#012); collapsible left nav with an icon on every link — the toggle or [ collapses it to an icon rail (saved per browser, applied before first paint, labels kept for screen readers), and below 900px it is always the rail with the full nav as an overlay (WI#013)",
+  "notes": "Connect server lifetime and page resilience: with no page open the server hibernates (releases file watchers and caches, same token, wakes on the next page or API call) and stops only after a long idle (preset 8h, 0 = never) outside an optional daily keep-alive window; the values are a shipped preset plus your own sparse config, set with --connect --keep-alive, --idle-stop, --hibernate-after or --lifetime-reset, or in Settings ⚙ › Server lifetime; the token and port persist across restarts and --connect --reset-token rotates the token; --connect --list shows the server state and the source of each value (WI#020); the page reconnects by itself without a reload (it reloads only for a new token), unsent text in chat boxes and the new-plan and new-Lab forms is saved in the browser and restored after a refresh, and --connect reuses the tab already open for a project (WI#021)",
   "files": [
     {
       "path": "SKILL.md",
@@ -12,7 +12,7 @@
     },
     {
       "path": "scripts/cli.js",
-      "sha256": "f2c17b2cc4425a0b4ff1ac94c3f994679020fd802292e0a7c7d246e5e4869194"
+      "sha256": "9aef77621451d8414f496a49c9b97e7f095ac29cca3b1fa1b5ecb71ec07bfb25"
     },
     {
       "path": "scripts/commands/commit.js",
@@ -20,7 +20,7 @@
     },
     {
       "path": "scripts/commands/connect.js",
-      "sha256": "eca03d7b887f3ac84cddffec28f6227768741addcc99aad612ffd55590a00286"
+      "sha256": "6eeb00d72a74ff1da4cd1537533a406e47dc55b154e95bf058508bde03752623"
     },
     {
       "path": "scripts/commands/doc.js",
@@ -72,11 +72,11 @@
     },
     {
       "path": "scripts/commands/version.js",
-      "sha256": "fc0054d95d57e52d58ca7fea2032690f91944fc763c2164025476148ff45a787"
+      "sha256": "8a8b156017812294040ef5e0395718cd0181a1ed2d358534748c3c90c4a929db"
     },
     {
       "path": "scripts/connect/client/app.js",
-      "sha256": "32a2e2922dd79ff2fd1d18450fdf4607297b9acef80efd80890634dbb2233990"
+      "sha256": "9b2034105f0fe4e8fd5fb157bc6dd4347b6604b5cd31de8d2f27d7f2d3724ec7"
     },
     {
       "path": "scripts/connect/client/favicon.ico",
@@ -84,11 +84,11 @@
     },
     {
       "path": "scripts/connect/client/index.html",
-      "sha256": "fa73a59650afbd865c7bc5c4b6f2095816d931616b6de9a6b61d6beeb83b4ceb"
+      "sha256": "dd0968eea13f145f8592ac47a7d7a186fd46b52c69247d819217d7aee57570a2"
     },
     {
       "path": "scripts/connect/client/lib/api.js",
-      "sha256": "d6d9ec2325e5188b2e11129aa1c286d5f58eb399e96c06e3fe52b4b9325ec447"
+      "sha256": "21c45dd75747486df354f69f1e021f9439e4ace30800042ac122ee9b36974c37"
     },
     {
       "path": "scripts/connect/client/lib/charts.js",
@@ -96,7 +96,7 @@
     },
     {
       "path": "scripts/connect/client/lib/chatpanel.js",
-      "sha256": "aca31764f6dea478fd1a42d26a58255afd5bab50a68da0403fc09eb90883d51d"
+      "sha256": "7ef872e8bb26d9b918a13ffad721148a325a1b9e42585f1a84f577d0b2bae937"
     },
     {
       "path": "scripts/connect/client/lib/copy.js",
@@ -107,8 +107,20 @@
       "sha256": "e533e0b56850b8b227f7f52b36ad81323753d0821f8c5a659bd785bd08693bff"
     },
     {
+      "path": "scripts/connect/client/lib/drafts.js",
+      "sha256": "8c4ea1abf9c6e9159cf83c90cd54fc1d436d5bd0f1868ff5d039e525bd24092a"
+    },
+    {
+      "path": "scripts/connect/client/lib/handoff.js",
+      "sha256": "0061bd0f065a7a081fdf02e260f5e90e71a7559310d63aa5ca68c5d1d226ce66"
+    },
+    {
       "path": "scripts/connect/client/lib/icons.js",
       "sha256": "d13d2656be9a5659062a2a77c374ea050fd3b3d3600a4f167db67061a663afc5"
+    },
+    {
+      "path": "scripts/connect/client/lib/lifetime.js",
+      "sha256": "f0ddca9cfb44c5a4fc285841553c3cde09ae1309b445af3ca652438ba84aec67"
     },
     {
       "path": "scripts/connect/client/lib/markdown.js",
@@ -164,15 +176,15 @@
     },
     {
       "path": "scripts/connect/client/styles.css",
-      "sha256": "8c837e9362722cc4b6f73ebbb8f2410d7a5767dc86959073f8c9573f14e5c2f8"
+      "sha256": "1ea1c615fc4330e8420395a347fc6e3755cceeed95dd9551d222d663338040fd"
     },
     {
       "path": "scripts/connect/client/views/ask.js",
-      "sha256": "90cf0b79f1cd17bdad2362cc604dbfe7998640db462a30d35b79de73dfd43f3a"
+      "sha256": "114382137b3c9a228a0fc807e4f34af7b2f198418feb3d2320a199c03a380804"
     },
     {
       "path": "scripts/connect/client/views/chat.js",
-      "sha256": "624d8f29e23b2f69b02a7888e60ff3e5ff28c760c58c2507f03726fdb1f74640"
+      "sha256": "5063c149b9c89ab063788eabe978ede760762aa9c78cbe4d9ba0ff84a28fc5c0"
     },
     {
       "path": "scripts/connect/client/views/doc.js",
@@ -196,7 +208,7 @@
     },
     {
       "path": "scripts/connect/client/views/lab.js",
-      "sha256": "2b10c55924f2fa446e1007b865a7d33006cdccb9648e4d91a22cb571f1f7b2fa"
+      "sha256": "2f21b6c3f56c373bd7d76b675c15d2c23e1771a11cde386ebd67107fb4c621e9"
     },
     {
       "path": "scripts/connect/client/views/overview.js",
@@ -204,7 +216,7 @@
     },
     {
       "path": "scripts/connect/client/views/plan.js",
-      "sha256": "722863a9c7789d345f334a42ca8fdb36037138736431f2c572a378c7d759a990"
+      "sha256": "8377816ff174fdc6c6356d6d4e88691d859b38dfbbdf37a703c767967526424e"
     },
     {
       "path": "scripts/connect/client/views/search.js",
@@ -227,20 +239,32 @@
       "sha256": "622c1284b4017d2272d97c076e17823c788829e4b3c38b530d8151686b1ad522"
     },
     {
+      "path": "scripts/connect/server/connect-session.js",
+      "sha256": "b5f276ae3f9ca2bc2e6e8f4c5a68443033195e7b71f015c27195f246703b595a"
+    },
+    {
       "path": "scripts/connect/server/data.js",
       "sha256": "922995d34531712fd003daea76c67d41d8f772ddfb18efa5724d620cfe506f58"
     },
     {
       "path": "scripts/connect/server/hub.js",
-      "sha256": "cc1c64a948ec6cd72e82010d7529d6f0cf6862d9940c9be1a5f371c38448d61e"
+      "sha256": "79dc053916af88955bac192745ae0fb7adcb592c0197547b2cf07a21b44dda54"
     },
     {
       "path": "scripts/connect/server/index.js",
-      "sha256": "bbdc6c6a6126beeb5021bcae8d20a6c61896713d8cc9493369de61d100d3b610"
+      "sha256": "149a961df74cd1acb5ea3670ba4160699114fd3e0d4d673930b6f477f0b6db6e"
     },
     {
       "path": "scripts/connect/server/lab.js",
       "sha256": "dfc998d36daf40f0410361ab8a60d2f9173b256ea2ae67fabeb66df472505d79"
+    },
+    {
+      "path": "scripts/connect/server/lifecycle.js",
+      "sha256": "390336649014080d5bcc2699a285ff6369ef5cfd5611ab450881f051286f7a0e"
+    },
+    {
+      "path": "scripts/connect/server/lifetime-preset.json",
+      "sha256": "da2e9e28e2a76d7d0c0cb0526c271d27080cc595b027c164fea4ce322b27b26e"
     },
     {
       "path": "scripts/connect/server/plan.js",
@@ -248,7 +272,7 @@
     },
     {
       "path": "scripts/connect/server/routes.js",
-      "sha256": "14988c6ce55075d3a164a79c91eaaf7201e36e38d18e687625cce194a4480e0d"
+      "sha256": "f0fdb1657d64ba0fb593dc9692d2b1f96d226eb6b97f31e93ebfe549e5b1a522"
     },
     {
       "path": "scripts/connect/server/session-store.js",
@@ -256,7 +280,7 @@
     },
     {
       "path": "scripts/connect/server/tokens.js",
-      "sha256": "a3d6eb7c58d0a4789f032bdc5a53322283442cce189c14e418343f4d8434e148"
+      "sha256": "228e857df488c3ba9ffee00d5761be8e1061384ea967675de5b345af93f34454"
     },
     {
       "path": "scripts/connect/server/tool.js",
@@ -288,7 +312,7 @@
     },
     {
       "path": "scripts/skill/workitem.md",
-      "sha256": "72ea40915bf5e773cb6f57b102964fc55b128c5378b27c4bfc8a4f2b74bc0c4b"
+      "sha256": "dbad44c20d5f68837d0b82883fa671531d965d6a66b2416832a7fcbe8ea1a866"
     },
     {
       "path": "scripts/templates/v1.0.0/example.md",
@@ -325,6 +349,10 @@
     {
       "path": "scripts/utils/connect-control.js",
       "sha256": "ea287511714c37ece3fc3aaf0fcae35f4a60023338d545861a0191375d658306"
+    },
+    {
+      "path": "scripts/utils/connect-settings.js",
+      "sha256": "dd813e9464c2b59e198226658532814f041f880f78daa3d763d47bdce4012054"
     },
     {
       "path": "scripts/utils/guard.js",

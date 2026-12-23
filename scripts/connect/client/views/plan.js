@@ -5,6 +5,7 @@
 import { get, PROJECT_ID, reloadForNewToken } from "../lib/api.js";
 import { h, statusBadge, timeAgo, editorLink } from "../lib/dom.js";
 import { chatPanel } from "../lib/chatpanel.js";
+import { bindDraft, draftKey } from "../lib/drafts.js";
 import { richView, docView } from "./workitem.js";
 
 const PHASES = [
@@ -53,6 +54,7 @@ async function sessionsPage() {
         try {
           const { id } = await send("POST", "/api/plan", { title: title.value, description: desc.value });
           sessionStorage.setItem(`plan-autostart:${id}`, "1");
+          draft.clear();
           location.hash = `#/plan/${id}`;
         } catch (ex) {
           err.textContent = ex.message;
@@ -68,6 +70,7 @@ async function sessionsPage() {
     err,
     h("div", { class: "toolbar" }, start)
   );
+  const draft = bindDraft(desc, draftKey({ projId: PROJECT_ID, view: "plan", field: "description" }));
 
   const row = (s) =>
     h(
@@ -251,6 +254,7 @@ async function workspace(id) {
   const chat = chatPanel({
     endpoint: `/api/plan/${encodeURIComponent(id)}/message`,
     sessionKey: `plan:${PROJECT_ID}:${id}`,
+    draftKey: draftKey({ projId: PROJECT_ID, view: "plan", field: "message", session: id }),
     serverSession: true,
     history: s.messages,
     compact: true,

@@ -7,6 +7,55 @@ import { h, toast } from "./lib/dom.js";
 import { textToCopy, copyWithFeedback } from "./lib/copy.js";
 import { getSettings, setSetting, EDITORS } from "./lib/settings.js";
 import { setupNav, toggleNav, closeNavOverlay } from "./lib/nav.js";
+import { lifetimeSection, serverHint } from "./lib/lifetime.js";
+import { CHANNEL, askForTab, answerLaunches } from "./lib/handoff.js";
+
+// --- One tab per project: `--connect` opens ?launch=<nonce>; an open tab takes over ---
+const tabs = "BroadcastChannel" in window ? new BroadcastChannel(CHANNEL) : null;
+const launch = new URLSearchParams(location.search).get("launch");
+if (launch) {
+  if (tabs && (await askForTab(tabs, PROJECT_ID, launch))) {
+    window.close(); // allowed for a tab the CLI just opened (one history entry)
+    await new Promise((r) => setTimeout(r, 300));
+    showAlreadyOpen();
+    await new Promise(() => {}); // stop here: the other tab is the one in use
+  }
+  const url = new URL(location.href);
+  url.searchParams.delete("launch");
+  history.replaceState(history.state, "", url);
+}
+
+/** The browser kept this tab open although another tab has the project. */
+function showAlreadyOpen() {
+  document.title = "Already open — Workitem Connect";
+  const use = () => {
+    const url = new URL(location.href);
+    url.searchParams.delete("launch");
+    location.replace(url);
+  };
+  document.body.replaceChildren(
+    h(
+      "main",
+      { class: "already-open" },
+      h("h1", {}, "Already open in another tab"),
+      h("p", { class: "muted" }, "This project is open in another tab, which has been brought forward. You can close this one."),
+      h("button", { class: "btn primary", type: "button", onclick: use }, "Use this tab instead")
+    )
+  );
+}
+
+/** Draw attention to this tab after a launch handed over to it. */
+function flashTitle() {
+  const original = document.title;
+  let n = 0;
+  const t = setInterval(() => {
+    document.title = n % 2 ? original : "● Opened again — Workitem";
+    if (++n >= 8) {
+      clearInterval(t);
+      document.title = original;
+    }
+  }, 700);
+}
 
 setupNav();
 
@@ -254,22 +303,54 @@ fetch("/healthz")
     if (info.stale) {
       banner.textContent = `The connect server is running v${info.version}, but v${info.installed} is installed. Restart it to use the new version: /workitem --connect --stop, then /workitem --connect.`;
       banner.hidden = false;
-      banner.dataset.sticky = "1";
+      banner.dataset.sticky = banner.textContent;
     }
   })
   .catch(() => {});
-keepPresence({
-  onStatus: (up, final) => {
-    if (up && banner.dataset.sticky) return; // keep the "server out of date" notice
-    banner.hidden = up;
-    if (!up) {
-      banner.textContent = final
-        ? "The connect server was restarted or stopped. Run workitem --connect, then reload this page."
-        : "Lost the connection to the connect server — retrying… If it was stopped, run workitem --connect.";
+let reloading = false;
+window.addEventListener("connect-reloading", () => {
+  reloading = true;
+  banner.textContent = "Server restarted with a new key — reloading, your text is kept.";
+  banner.hidden = false;
+});
+const presence = keepPresence({
+  // Reconnects by itself (lib/api.js); the banner only reports it
+  onState: (state, { long }) => {
+    if (reloading) return;
+    if (state !== "down") {
+      // back up: show the "server out of date" notice again if there is one
+      banner.textContent = banner.dataset.sticky || "";
+      banner.hidden = !banner.dataset.sticky;
+      return;
     }
+    banner.textContent = long
+      ? "Server stopped — run workitem --connect; this tab reconnects by itself. Your unsent text is kept."
+      : "Reconnecting to the connect server…";
+    banner.hidden = false;
   },
   onChanged: onFilesChanged,
+  onHello: showServerHint,
 });
+
+// Answer later launches of the same project: reconnect, and come forward
+if (tabs) {
+  answerLaunches(tabs, PROJECT_ID, () => {
+    presence.reconnect();
+    flashTitle();
+    try {
+      window.focus();
+    } catch {}
+  });
+}
+
+/** Footer: "Server: active · stays alive until 19:00" / "· stops after 8h idle". */
+function showServerHint(status) {
+  const el = document.getElementById("footer-server");
+  const text = serverHint(status);
+  el.textContent = text;
+  el.hidden = !text;
+  el.title = status && status.stopsAt ? `Stops at ${new Date(status.stopsAt).toLocaleString()} if no page is open` : "";
+}
 
 // --- "Copy path" links (editor setting = copy) ---
 document.addEventListener("click", async (e) => {
@@ -334,7 +415,8 @@ document.getElementById("settings-btn").addEventListener("click", () => {
         { onchange: (e) => applyTheme(e.target.value) },
         ["system", ...THEMES].map((t) => h("option", { value: t, selected: currentTheme() === t }, THEME_LABEL[t]))
       )
-    )
+    ),
+    lifetimeSection({ toast, onSaved: (view) => view.server && showServerHint(view.server) })
   );
   settingsDialog.showModal();
 });
@@ -415,6 +497,7 @@ fetch("/healthz")
   .then((r) => r.json())
   .then((info) => {
     if (info.version) document.getElementById("footer-version").textContent = `v${info.version} · port ${location.port || 80}`;
+    showServerHint(info);
   })
   .catch(() => {});
 

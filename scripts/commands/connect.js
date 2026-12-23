@@ -9,8 +9,12 @@
  *
  * Usage (via cli.js):
  *   workitem --connect [--port <n>] [--no-open]   Open this project
- *   workitem --connect --list                     Server status + registered projects
- *   workitem --connect --stop                     Stop the shared server
+ *   workitem --connect --list                     Server state, lifetime values + registered projects
+ *   workitem --connect --stop                     Stop the shared server (token and port are kept)
+ *   workitem --connect --keep-alive <HH:MM-HH:MM|off> | --idle-stop <hours|0> | --hibernate-after <s>
+ *                                                 Set one lifetime value in the user config
+ *   workitem --connect --lifetime-reset [key]     Drop user value(s) so the preset applies again
+ *   workitem --connect --reset-token              New connect token; a running server restarts on its port
  *   workitem --connect --foreground [--port <n>]  Run the server in this terminal (debugging)
  */
 
@@ -19,9 +23,10 @@ const path = require("path");
 const http = require("http");
 const { spawn } = require("child_process");
 const { registerExisting, listRegisteredProjects, home, ensureHome } = require("../utils/registry");
+const settings = require("../utils/connect-settings");
+const { probeHealth } = require("../utils/connect-control");
 
 const HUB = path.join(__dirname, "..", "connect", "server", "hub.js");
-const DEFAULT_PORT = 4560;
 
 function stateFile() {
   return path.join(home(), "connect.json");
@@ -82,11 +87,12 @@ function openBrowser(url) {
   }
 }
 
+/** Start the server detached. Without `port` it takes its last port (connect-session.json), then the default. */
 async function startInBackground(port) {
   ensureHome();
   const logFile = path.join(home(), "connect.log");
   const out = fs.openSync(logFile, "a");
-  const child = spawn(process.execPath, [HUB, "--port", String(port || DEFAULT_PORT)], {
+  const child = spawn(process.execPath, port ? [HUB, "--port", String(port)] : [HUB], {
     detached: true,
     stdio: ["ignore", out, out],
     windowsHide: true,
@@ -117,9 +123,41 @@ function localProjects(projectRoot, wiRoot) {
     });
 }
 
+const LABEL = { hibernateSeconds: "hibernate-after", idleStopHours: "idle-stop", keepAlive: "keep-alive" };
+
+function fmtValue(key, v) {
+  if (key === "keepAlive") return v ? `${v.from}-${v.to}` : "off";
+  if (key === "idleStopHours") return v ? `${v}h` : "0 (never)";
+  return v ? `${v}s` : "0 (never)";
+}
+
+const fmtTime = (iso) => new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+
+/** Print each lifetime value with its source (preset / user / env). */
+function printLifetime(c) {
+  console.log("Lifetime (applies to the shared server — all projects):");
+  for (const k of settings.KEYS) {
+    console.log(`  ${LABEL[k].padEnd(16)} ${fmtValue(k, c.effective[k]).padEnd(14)} ${c.source[k]}`);
+  }
+  for (const w of c.warnings) console.log(`  warning: ${w}`);
+}
+
 async function list() {
   const st = await runningServer();
-  console.log(st ? `connect server: http://localhost:${st.port}/ (pid ${st.pid}, since ${st.startedAt})` : "connect server: not running");
+  const health = st ? await probeHealth(st.port) : null;
+  const state = health && health.state ? ` — ${health.state}` : "";
+  console.log(st ? `connect server: http://localhost:${st.port}/ (pid ${st.pid}, since ${st.startedAt})${state}` : "connect server: not running");
+  const c = settings.load();
+  console.log("");
+  printLifetime(c);
+  const { inWindow, earliestStop } = require("../connect/server/lifecycle");
+  let stop;
+  if (!c.effective.idleStopHours) stop = "never on idle (idle-stop is 0)";
+  else if (health && health.stopsAt) stop = fmtTime(health.stopsAt);
+  else if (inWindow(Date.now(), c.effective.keepAlive)) stop = `not before ${c.effective.keepAlive.to} (inside the keep-alive window)`;
+  else if (health && health.state === "active") stop = `${fmtTime(earliestStop(c.effective))} at the earliest, if every page closes now`;
+  else stop = fmtTime(earliestStop(c.effective));
+  console.log(`  ${"earliest stop".padEnd(16)} ${stop}`);
   const projects = listRegisteredProjects();
   console.log(`\nRegistered projects (${projects.length}) — ${path.join(home(), "projects.json")}`);
   for (const p of projects) {
@@ -148,7 +186,39 @@ async function stop() {
   } catch {}
 }
 
+/** --keep-alive / --idle-stop / --hibernate-after / --lifetime-reset: write the user config only. */
+async function lifetime(flags) {
+  let c;
+  try {
+    const reset = flags.lifetimeReset === true ? settings.KEYS : flags.lifetimeReset ? [flags.lifetimeReset] : [];
+    c = settings.update({ set: flags.lifetimeSet || {}, reset });
+  } catch (e) {
+    console.log(e.message);
+    process.exitCode = 1;
+    return;
+  }
+  printLifetime(c);
+  console.log(`\nSaved to ${settings.userFile()}${(await runningServer()) ? " — the running server applies it within a minute." : "."}`);
+}
+
+/** --reset-token: rotate the token; a running server restarts on the same port so it uses it. */
+async function resetToken() {
+  const session = require("../connect/server/connect-session");
+  const st = await runningServer();
+  session.resetToken();
+  console.log(`New connect token saved to ${session.sessionFile()}.`);
+  if (!st) return;
+  try {
+    process.kill(st.pid);
+  } catch {}
+  for (let i = 0; i < 30 && (await probe(st.port)); i++) await new Promise((r) => setTimeout(r, 100));
+  const next = await startInBackground(st.port);
+  console.log(`Restarted the connect server on port ${next.port} (pid ${next.pid}). Open pages reload once.`);
+}
+
 async function connect(projectRoot, wiRoot, flags = {}) {
+  if (flags.lifetimeSet || flags.lifetimeReset) return lifetime(flags);
+  if (flags.resetToken) return resetToken();
   if (flags.list) return list();
   if (flags.stop) return stop();
 
@@ -192,7 +262,8 @@ async function connect(projectRoot, wiRoot, flags = {}) {
   const url = `http://localhost:${st.port}/${ids.length === 1 ? `?projId=${encodeURIComponent(ids[0])}` : ""}`;
   console.log(`connect: ${url}`);
   if (ids.length > 1) console.log(`  ${ids.length} projects registered from this folder — pick one in the page.`);
-  if (!flags.noOpen) openBrowser(url);
+  // ?launch=<nonce> lets a tab already open for this project take over (one tab per project)
+  if (!flags.noOpen) openBrowser(`${url}${url.includes("?") ? "&" : "?"}launch=${require("crypto").randomBytes(4).toString("hex")}`);
 }
 
 module.exports = { connect, runningServer };

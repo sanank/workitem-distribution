@@ -17,8 +17,13 @@ const { listRegisteredProjects } = require("../../utils/registry");
 const tool = require("./tool");
 const plan = require("./plan");
 const lab = require("./lab");
+const settings = require("../../utils/connect-settings");
 
 function routes(server) {
+  const lifetimeView = () => {
+    const c = settings.load();
+    return { preset: c.preset, user: c.user, effective: c.effective, source: c.source, warnings: c.warnings, server: server.lifecycle ? server.lifecycle.status() : null };
+  };
   const table = [];
   const route = (method, pattern, handler, opts = {}) => table.push({ method, pattern, handler, project: !!opts.project });
   const projectRoute = (method, pattern, handler) => route(method, pattern, handler, { project: true });
@@ -26,6 +31,17 @@ function routes(server) {
   // --- Global ---
   route("GET", /^\/api\/projects$/, () => listRegisteredProjects().map(({ id, name, projectRoot, available, lastSeen }) => ({ id, name, projectRoot, available, lastSeen })));
   route("GET", /^\/api\/server$/, () => ({ pid: process.pid, startedAt: server.startedAt, port: server.port, ...require("./index").versionInfo() }));
+
+  // --- Server lifetime config (preset + user config; applies to the shared server) ---
+  route("GET", /^\/api\/connect\/settings$/, () => lifetimeView());
+  route("POST", /^\/api\/connect\/settings$/, ({ body }) => {
+    if (!body || typeof body !== "object") throw Object.assign(new Error("Body must be { set: {...}, reset: [...] }"), { status: 400 });
+    const set = body.set && typeof body.set === "object" ? body.set : {};
+    const reset = Array.isArray(body.reset) ? body.reset : [];
+    settings.update({ set, reset });
+    if (server.lifecycle) server.lifecycle.reload(); // apply now, not at the next minute
+    return lifetimeView();
+  });
 
   // --- The Workitem tool itself (home page, guide, tool chat) ---
   route("GET", /^\/api\/tool$/, () => tool.info());

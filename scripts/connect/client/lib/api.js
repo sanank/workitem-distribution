@@ -1,4 +1,7 @@
-// API client — every call carries the per-run token the server injected into index.html.
+// API client — every call carries the connect token the server injected into index.html.
+// The token persists across server restarts; it changes only on --connect --reset-token.
+
+import { flushAllDrafts } from "./drafts.js";
 
 const TOKEN = document.querySelector('meta[name="connect-token"]').content;
 
@@ -11,34 +14,99 @@ function withProject(path) {
   return `${path}${path.includes("?") ? "&" : "?"}projId=${encodeURIComponent(PROJECT_ID)}`;
 }
 
+const LONG_DOWN_MS = 30000;
+const POLL_MIN_MS = 2000;
+const POLL_MAX_MS = 30000;
+
 /**
- * Keep a presence stream open while this page is open. The server stops itself
- * when no page has been connected for a while, so this is what keeps it alive.
- * onStatus(up: boolean, final: boolean) — final = the browser gave up retrying
- * (e.g. the server restarted with a new token).
+ * Keep a presence stream open while this page is open. With no page open the
+ * server hibernates, and after a long idle it stops; this stream keeps it active.
+ * Reconnects by itself — no reload unless the token really changed:
+ *   stream error  → "down" (EventSource retries by itself)
+ *   stream closed → poll /healthz (2s, 4s … 30s); server up with this token → reopen;
+ *                   401 → save drafts and reload for the new token
+ * onState(state, { long }) — "connecting" | "live" | "down"; long = down for 30s or more
  * onChanged({ projId, files }) — this project's .workitems/ changed (live refresh).
+ * onHello(status) — the server's lifecycle state ({ state, stopsAt, inWindow, … }).
+ * Returns { reconnect() } (e.g. when another launch hands over to this tab).
  */
-export function keepPresence({ onStatus, onChanged }) {
+export function keepPresence({ onState, onChanged, onHello }) {
   const qs = new URLSearchParams({ token: TOKEN });
   if (PROJECT_ID) qs.set("projId", PROJECT_ID);
-  const es = new EventSource(`/api/presence?${qs}`);
-  es.addEventListener("hello", () => onStatus(true, false));
-  es.addEventListener("changed", (e) => {
-    try {
-      onChanged(JSON.parse(e.data));
-    } catch {}
-  });
-  es.onerror = () => {
-    const final = es.readyState === EventSource.CLOSED;
-    // A closed stream usually means the server came back with a new token: reload if it is up
-    if (final) {
-      fetch("/healthz")
-        .then((r) => r.ok && reloadForNewToken())
-        .catch(() => {});
+  let es = null;
+  let downSince = null;
+  let longTimer = null;
+  let pollTimer = null;
+  let delay = POLL_MIN_MS;
+
+  function live() {
+    downSince = null;
+    clearTimeout(longTimer);
+    clearTimeout(pollTimer);
+    delay = POLL_MIN_MS;
+    onState("live", { long: false });
+  }
+
+  function down() {
+    if (downSince === null) {
+      downSince = Date.now();
+      longTimer = setTimeout(() => downSince !== null && onState("down", { long: true }), LONG_DOWN_MS);
     }
-    onStatus(false, final);
+    onState("down", { long: Date.now() - downSince >= LONG_DOWN_MS });
+  }
+
+  function poll() {
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(check, delay);
+    delay = Math.min(delay * 2, POLL_MAX_MS);
+  }
+
+  async function check() {
+    try {
+      const health = await fetch("/healthz", { cache: "no-store" });
+      if (!health.ok) throw new Error("not up");
+      const auth = await fetch("/api/server", { headers: { "X-Connect-Token": TOKEN }, cache: "no-store" });
+      if (auth.status === 401) {
+        if (reloadForNewToken()) return;
+      } else if (auth.ok) {
+        open();
+        return;
+      }
+    } catch {}
+    poll();
+  }
+
+  function open() {
+    if (es) es.close();
+    clearTimeout(pollTimer);
+    const cur = (es = new EventSource(`/api/presence?${qs}`));
+    cur.addEventListener("hello", (e) => {
+      live();
+      try {
+        onHello && onHello(JSON.parse(e.data));
+      } catch {}
+    });
+    cur.addEventListener("changed", (e) => {
+      try {
+        onChanged(JSON.parse(e.data));
+      } catch {}
+    });
+    cur.onerror = () => {
+      if (cur !== es) return;
+      down();
+      // The browser gave up (e.g. a 401, or it stops retrying): poll until the server is back
+      if (cur.readyState === EventSource.CLOSED) poll();
+    };
+  }
+
+  onState("connecting", { long: false });
+  open();
+  return {
+    reconnect() {
+      delay = POLL_MIN_MS;
+      open();
+    },
   };
-  return es;
 }
 
 /** Page URL for a project, optionally at a hash route. */
@@ -47,21 +115,36 @@ export function projectUrl(id, hash = "#/") {
 }
 
 /**
- * The server restarted (new per-run token): reload once to pick up the new token.
- * Guarded so a persistent 401 can't loop.
+ * The token was reset: save unsent text, say so, and reload once to pick up the
+ * new token. Guarded so a persistent 401 can't loop.
  */
 export function reloadForNewToken() {
   const key = "connect-token-reload";
   const last = Number(sessionStorage.getItem(key) || 0);
   if (Date.now() - last < 15000) return false;
   sessionStorage.setItem(key, String(Date.now()));
-  location.reload();
+  flushAllDrafts();
+  window.dispatchEvent(new CustomEvent("connect-reloading"));
+  setTimeout(() => location.reload(), 600); // long enough to read the banner
   return true;
 }
 
 export async function get(path) {
   const res = await fetch(withProject(path), { headers: { "X-Connect-Token": TOKEN } });
   if (res.status === 401 && reloadForNewToken()) return new Promise(() => {}); // page is reloading
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+  return data;
+}
+
+/** POST JSON and return the JSON answer; throws with the server's error message. */
+export async function post(path, body) {
+  const res = await fetch(withProject(path), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Connect-Token": TOKEN },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 401 && reloadForNewToken()) return new Promise(() => {});
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
   return data;

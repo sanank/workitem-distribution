@@ -2,7 +2,7 @@
 
 A Claude Code skill (`/workitem`) for planning, tracking and implementing features, tasks and bugs with guardrails. This repo holds the released versions only; each version is one commit, tagged `vX.Y.Z`, and the tag `latest` points at the newest.
 
-**Latest: v1.9.0** (2026-12-23)
+**Latest: v1.10.0** (2026-12-23)
 
 ## Install
 
@@ -15,7 +15,7 @@ node workitem-install/install.js
 
 The installer puts the skill in `~/.claude/skills/workitem/` and keeps the version it replaces in `~/.workitem/previous-install/`. The `workitem-install` folder can be deleted afterwards. Open a new Claude Code session and run `/workitem --version`. Then, in a project: `/workitem --init`.
 
-- **A specific version:** use its tag, e.g. `--branch v1.9.0`.
+- **A specific version:** use its tag, e.g. `--branch v1.10.0`.
 - **See what would change first:** `node workitem-install/install.js --dry-run`
 - **Go back one version:** `node ~/.claude/skills/workitem/scripts/install.js --restore`
 - **Upgrade:** in Claude Code, `/workitem --update` (`--update --check` shows what is new first). Or delete the `workitem-install` folder and run the two commands again.
@@ -27,7 +27,8 @@ The installed `~/.claude/skills/workitem/release.json` records the version, the 
 
 | Version | Date | Notes |
 | --- | --- | --- |
-| **v1.9.0** (latest) | 2026-12-23 | Connect UI: click-to-copy on every code block and quote (WI rich and document views, docs, guide, plan drafts, KB Lab, all chats) and "Copy message" on chat messages (WI#012); collapsible left nav with an icon on every link — the toggle or [ collapses it to an icon rail (saved per browser, applied before first paint, labels kept for screen readers), and below 900px it is always the rail with the full nav as an overlay (WI#013) |
+| **v1.10.0** (latest) | 2026-12-23 | Connect server lifetime and page resilience: with no page open the server hibernates (releases file watchers and caches, same token, wakes on the next page or API call) and stops only after a long idle (preset 8h, 0 = never) outside an optional daily keep-alive window; the values are a shipped preset plus your own sparse config, set with --connect --keep-alive, --idle-stop, --hibernate-after or --lifetime-reset, or in Settings ⚙ › Server lifetime; the token and port persist across restarts and --connect --reset-token rotates the token; --connect --list shows the server state and the source of each value (WI#020); the page reconnects by itself without a reload (it reloads only for a new token), unsent text in chat boxes and the new-plan and new-Lab forms is saved in the browser and restored after a refresh, and --connect reuses the tab already open for a project (WI#021) |
+| v1.9.0 | 2026-12-23 | Connect UI: click-to-copy on every code block and quote (WI rich and document views, docs, guide, plan drafts, KB Lab, all chats) and "Copy message" on chat messages (WI#012); collapsible left nav with an icon on every link — the toggle or [ collapses it to an icon rail (saved per browser, applied before first paint, labels kept for screen readers), and below 900px it is always the rail with the full nav as an overlay (WI#013) |
 | v1.8.1 | 2026-12-22 | Fixes: --lint <file path> lints that file (inside or outside .workitems/); --project <name> is remembered in a monorepo (.workitems/active-project.json, git-ignored) and used by every per-project command; status.json no longer shows as modified after --commit or --status --refresh (the entry goes into the same commit, an unchanged entry keeps updatedAt); --commit messages always say WI#NNN; the help screen lists --work, --work --done and --unguard; the linter reports invalid or missing kind/priority values and items without an anchor line, and --fix adds the missing anchor (WI#010) |
 | v1.8.0 | 2026-12-21 | Upgrade existing WIs: workitem --upgrade moves every v1.0.0 WI to the v1.1.0 identity header (WI#NNN, the owner line from the ledger, version 1.1.0) after syncing the ledger; --upgrade --dry-run lists every change first; already-v1.1.0 files are skipped, every upgraded file is linted, and the upgrade is one .workitems commit (roll back with its git; the ledger keeps its own commit); --version and --init point out v1.0.0 files |
 | v1.7.0 | 2026-12-21 | Team WI identity (Chapter 1): v1.1.0 WI header with people and personal numbers (WI#123 · [sanan] WI#007), read, linted and shown everywhere; your username stored per machine (--whoami --set, never your git name); WI numbers you type are personal by default (--team for the project number, --user <name>, --me), with an ambiguity guard; an append-only ledger (.workitems/ledger.jsonl) gives out project and personal numbers, never reused, backfilled by --init and checked by --lint; --next-id for terminal drafting; new WIs are written as v1.1.0 once a username and the ledger exist; --assign / --add-coworker / --add-reviewer / --unassign / --reassign change who is on a WI (a v1.0.0 WI is upgraded on the first change); connect shows people, their history and your own resume command |

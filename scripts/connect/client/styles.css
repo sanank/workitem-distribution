@@ -430,6 +430,13 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--grid); }
 .dialog-head h2 { margin: 0; font-size: 15px; }
 .dialog-body { padding: 14px 16px 18px; }
+.already-open { max-width: 520px; margin: 80px auto; padding: 0 20px; }
+.draft-hint { margin: 4px 0 0; }
+.settings-heading { font-size: 14px; margin: 22px 0 4px; padding-top: 14px; border-top: 1px solid var(--border); }
+.lifetime-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+input[type="time"], input[type="number"] { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
+input[type="number"] { width: 110px; }
+input[readonly] { opacity: 0.7; }
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
 .field.inline { flex-direction: row; align-items: center; gap: 8px; margin-top: 12px; }
 kbd { font-family: var(--mono); font-size: 12px; background: var(--surface-2); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 1px 6px; margin-right: 4px; }
