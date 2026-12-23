@@ -1,10 +1,10 @@
 {
   "name": "workitem",
-  "version": "1.8.1",
-  "commit": "2143cf66cc9692220960e8995abcca5dc6ed1232",
-  "builtAt": "2026-12-23T06:19:09.397Z",
-  "date": "2026-12-22",
-  "notes": "Fixes: --lint <file path> lints that file (inside or outside .workitems/); --project <name> is remembered in a monorepo (.workitems/active-project.json, git-ignored) and used by every per-project command; status.json no longer shows as modified after --commit or --status --refresh (the entry goes into the same commit, an unchanged entry keeps updatedAt); --commit messages always say WI#NNN; the help screen lists --work, --work --done and --unguard; the linter reports invalid or missing kind/priority values and items without an anchor line, and --fix adds the missing anchor (WI#010)",
+  "version": "1.9.0",
+  "commit": "4247cb62997bbe7adc00780d15113af92b887a0c",
+  "builtAt": "2026-12-23T08:46:05.779Z",
+  "date": "2026-12-23",
+  "notes": "Connect UI: click-to-copy on every code block and quote (WI rich and document views, docs, guide, plan drafts, KB Lab, all chats) and \"Copy message\" on chat messages (WI#012); collapsible left nav with an icon on every link — the toggle or [ collapses it to an icon rail (saved per browser, applied before first paint, labels kept for screen readers), and below 900px it is always the rail with the full nav as an overlay (WI#013)",
   "files": [
     {
       "path": "SKILL.md",
@@ -72,11 +72,11 @@
     },
     {
       "path": "scripts/commands/version.js",
-      "sha256": "5b4bac5555c820ddf062cb8cd014f0700e92b2d0c1ef3acc8e380089744fb966"
+      "sha256": "fc0054d95d57e52d58ca7fea2032690f91944fc763c2164025476148ff45a787"
     },
     {
       "path": "scripts/connect/client/app.js",
-      "sha256": "3d2e2628324a2eee1a063dcfb438affcd366420e5ae841e5af419b14c09940fc"
+      "sha256": "32a2e2922dd79ff2fd1d18450fdf4607297b9acef80efd80890634dbb2233990"
     },
     {
       "path": "scripts/connect/client/favicon.ico",
@@ -84,7 +84,7 @@
     },
     {
       "path": "scripts/connect/client/index.html",
-      "sha256": "554be5b10a04a9447ad1c723939b26a112e76736c86cc9504a42415103689544"
+      "sha256": "fa73a59650afbd865c7bc5c4b6f2095816d931616b6de9a6b61d6beeb83b4ceb"
     },
     {
       "path": "scripts/connect/client/lib/api.js",
@@ -96,19 +96,31 @@
     },
     {
       "path": "scripts/connect/client/lib/chatpanel.js",
-      "sha256": "89b7d3c2f7d536241afd8a734a6167d7e83444698eebf24c6765538f4cb1924e"
+      "sha256": "aca31764f6dea478fd1a42d26a58255afd5bab50a68da0403fc09eb90883d51d"
+    },
+    {
+      "path": "scripts/connect/client/lib/copy.js",
+      "sha256": "0bbf292f5025f0422f0feebea734e607e25c7a2d68e1952295a3a68662b41f56"
     },
     {
       "path": "scripts/connect/client/lib/dom.js",
-      "sha256": "c936862a5a239fdd1ce964dd4cb8c0ec9296dbd504f190c74faee16f569da3aa"
+      "sha256": "e533e0b56850b8b227f7f52b36ad81323753d0821f8c5a659bd785bd08693bff"
+    },
+    {
+      "path": "scripts/connect/client/lib/icons.js",
+      "sha256": "d13d2656be9a5659062a2a77c374ea050fd3b3d3600a4f167db67061a663afc5"
     },
     {
       "path": "scripts/connect/client/lib/markdown.js",
-      "sha256": "c1aa1dc581066dc16547d5fd21ce378db75a34ed8a7a974d04db4cec5ff63a32"
+      "sha256": "a0b6d18efd02d56ac6b84ed0980b314980767c91794f71b63abeae10922de4fe"
+    },
+    {
+      "path": "scripts/connect/client/lib/nav.js",
+      "sha256": "bb90c1ff7e40dfc31b2018b5730e5d0e15b53d6088e9879c0ccb412ac1e8564b"
     },
     {
       "path": "scripts/connect/client/lib/settings.js",
-      "sha256": "b3e76b9292bd9f8150efeba5d6b36b4f21dd9302b4f6bd9bd9ff00869b77c585"
+      "sha256": "74f08ff3576e0234bf1c9dbf9f928351f90f2f80249029ad650118ce306bdb4b"
     },
     {
       "path": "scripts/connect/client/public/brand/icon-16.png",
@@ -152,7 +164,7 @@
     },
     {
       "path": "scripts/connect/client/styles.css",
-      "sha256": "883918c1d5bf7b432bec0a6814b5e0a538c9b090b3a1f8a258988ada565a880f"
+      "sha256": "8c837e9362722cc4b6f73ebbb8f2410d7a5767dc86959073f8c9573f14e5c2f8"
     },
     {
       "path": "scripts/connect/client/views/ask.js",
@@ -276,7 +288,7 @@
     },
     {
       "path": "scripts/skill/workitem.md",
-      "sha256": "1fe806961d6152d7c6b9437b9c28619037bbdf1f79cf588e5755b3cecf437a2d"
+      "sha256": "72ea40915bf5e773cb6f57b102964fc55b128c5378b27c4bfc8a4f2b74bc0c4b"
     },
     {
       "path": "scripts/templates/v1.0.0/example.md",

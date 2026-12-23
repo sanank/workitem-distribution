@@ -1,4 +1,6 @@
 import { editorUrl } from "./settings.js";
+import { copyWithFeedback } from "./copy.js";
+import { iconSvg } from "./icons.js";
 
 // Tiny DOM helpers. Text is always inserted as text nodes (never as HTML) unless
 // a caller passes { html } with content it has already escaped (markdown.js).
@@ -66,18 +68,41 @@ export function progressBar(done, total) {
 
 // --- Actions ---
 
+/**
+ * Short message in the page toast. The toast is role="status", so screen readers
+ * announce it politely.
+ * @param {string} text
+ */
+export function toast(text) {
+  const t = document.getElementById("toast");
+  if (!t) return;
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), 2200);
+}
+
 /** Button that copies `text` (e.g. a /workitem command) to the clipboard. */
 export function copyButton(text, label = "Copy") {
   const btn = h("button", { class: "btn small", type: "button", title: `Copy: ${text}` }, label);
-  btn.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      btn.textContent = "Copied ✓";
-    } catch {
-      btn.textContent = "Copy failed";
-    }
-    setTimeout(() => (btn.textContent = label), 1500);
+  btn.addEventListener("click", () => copyWithFeedback(btn, text, toast));
+  return btn;
+}
+
+/**
+ * Icon-only copy button, styled like the ones on code blocks (.copy-btn).
+ * @param {() => string} getText  read at click time, so it can follow live content
+ * @param {string} label  accessible name, e.g. "Copy message"
+ */
+export function copyIconButton(getText, label) {
+  const btn = h("button", {
+    class: "copy-btn inline",
+    type: "button",
+    "aria-label": label,
+    title: label,
+    html: iconSvg("copy", { cls: "copy-icon" }) + iconSvg("check", { cls: "check-icon" }),
   });
+  btn.addEventListener("click", () => copyWithFeedback(btn, getText(), toast));
   return btn;
 }
 

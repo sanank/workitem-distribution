@@ -84,12 +84,18 @@ const VERSIONS = [
   {
     version: "1.8.1",
     date: "2026-12-22",
-    status: "current",
+    status: "previous",
     notes: "Fixes: --lint <file path> lints that file (inside or outside .workitems/); --project <name> is remembered in a monorepo (.workitems/active-project.json, git-ignored) and used by every per-project command; status.json no longer shows as modified after --commit or --status --refresh (the entry goes into the same commit, an unchanged entry keeps updatedAt); --commit messages always say WI#NNN; the help screen lists --work, --work --done and --unguard; the linter reports invalid or missing kind/priority values and items without an anchor line, and --fix adds the missing anchor (WI#010)",
+  },
+  {
+    version: "1.9.0",
+    date: "2026-12-23",
+    status: "current",
+    notes: "Connect UI: click-to-copy on every code block and quote (WI rich and document views, docs, guide, plan drafts, KB Lab, all chats) and \"Copy message\" on chat messages (WI#012); collapsible left nav with an icon on every link — the toggle or [ collapses it to an icon rail (saved per browser, applied before first paint, labels kept for screen readers), and below 900px it is always the rail with the full nav as an overlay (WI#013)",
   },
 ];
 
-const CURRENT_VERSION = "1.8.1";
+const CURRENT_VERSION = "1.9.0";
 
 // WI file schema version — separate from the tool version. 1.1.0 (tool 1.7.0)
 // added the identity header; v1.0.0 files are still read and linted.

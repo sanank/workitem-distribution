@@ -3,8 +3,12 @@
 // To add a feature: add a view under views/, a route below, and a link in index.html.
 
 import { get, PROJECT_ID, projectUrl, keepPresence } from "./lib/api.js";
-import { h } from "./lib/dom.js";
+import { h, toast } from "./lib/dom.js";
+import { textToCopy, copyWithFeedback } from "./lib/copy.js";
 import { getSettings, setSetting, EDITORS } from "./lib/settings.js";
+import { setupNav, toggleNav, closeNavOverlay } from "./lib/nav.js";
+
+setupNav();
 
 // Project pages (URL has ?projId=...)
 const PROJECT_ROUTES = [
@@ -55,7 +59,12 @@ async function route(opts = {}) {
   const seq = ++renderSeq;
   const { match, query } = currentMatch();
 
-  document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", !!match && a.dataset.nav === match.r.nav));
+  document.querySelectorAll("[data-nav]").forEach((a) => {
+    const active = !!match && a.dataset.nav === match.r.nav;
+    a.classList.toggle("active", active);
+    if (active) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
 
   if (!match) {
     view.replaceChildren(h("p", { class: "empty" }, "Page not found. ", h("a", { href: "#/" }, PROJECT_ID ? "Go to overview" : "Go home")));
@@ -275,13 +284,15 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-function toast(text) {
-  const t = document.getElementById("toast");
-  t.textContent = text;
-  t.hidden = false;
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.hidden = true), 2200);
-}
+// --- Copy buttons on code blocks and quotes (lib/markdown.js puts them on every page) ---
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-copy]");
+  if (!btn) return;
+  const block = btn.closest(".copyable");
+  if (!block) return;
+  e.preventDefault();
+  copyWithFeedback(btn, textToCopy(block), toast);
+});
 
 // --- Settings (editor, live refresh) ---
 const settingsDialog = document.getElementById("settings");
@@ -309,6 +320,13 @@ document.getElementById("settings-btn").addEventListener("click", () => {
     h("p", { class: "muted small" }, "Chat and search pages, and pages where you are typing, show an “Updated” button instead."),
     h(
       "label",
+      { class: "field inline", style: { marginTop: "14px" } },
+      h("input", { type: "checkbox", checked: !!s.navCollapsed, onchange: (e) => setSetting("navCollapsed", e.target.checked) }),
+      h("span", {}, "Collapse the left navigation")
+    ),
+    h("p", { class: "muted small" }, "Shows icons only. Toggle it any time with [ or the button at the bottom of the navigation. Narrow windows always show icons only."),
+    h(
+      "label",
       { class: "field", style: { marginTop: "14px" } },
       h("span", {}, "Theme"),
       h(
@@ -333,8 +351,9 @@ const SHORTCUTS = [
   ["g h", "All Projects (home)"],
   ["g g", "Workitem guide"],
   ["r", "Refresh this page"],
+  ["[", "Collapse or expand the left navigation"],
   ["?", "Show these shortcuts"],
-  ["Esc", "Close a dialog"],
+  ["Esc", "Close a dialog or the navigation overlay"],
 ];
 const GO = { o: "#/", w: "#/workitems", d: "#/docs", p: "#/graph", t: "#/tokens", a: "#/chat" };
 let pendingG = 0;
@@ -351,6 +370,10 @@ document.addEventListener("keydown", (e) => {
   if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
   if (document.querySelector("dialog[open]")) return;
 
+  if (e.key === "Escape" && closeNavOverlay()) {
+    document.getElementById("nav-toggle").focus();
+    return;
+  }
   if (Date.now() - pendingG < 1200) {
     pendingG = 0;
     if (e.key === "h") return (location.href = "/#/");
@@ -369,6 +392,8 @@ document.addEventListener("keydown", (e) => {
     helpDialog.showModal();
   } else if (e.key === "r") {
     route({ soft: true });
+  } else if (e.key === "[") {
+    toggleNav();
   }
 });
 

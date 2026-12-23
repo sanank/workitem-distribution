@@ -4,7 +4,7 @@
 // on the server instead.
 
 import { stream } from "./api.js";
-import { h } from "./dom.js";
+import { h, copyIconButton } from "./dom.js";
 import { renderMarkdown } from "./markdown.js";
 
 const STATES = new Map();
@@ -189,12 +189,20 @@ function toolText(t) {
 const BLOCK_RE = /```(wi-options|wi-question)\s*\n([\s\S]*?)```/g;
 
 function messageEl(m, { linkBase, onChoose, interactive }) {
-  if (m.role === "user") return h("div", { class: "msg user" }, h("div", { class: "who" }, "You"), h("div", { class: "user-text" }, m.text));
+  if (m.role === "user") {
+    return h(
+      "div",
+      { class: "msg user" },
+      h("div", { class: "who" }, h("span", {}, "You"), m.text ? copyIconButton(() => m.text, "Copy message") : null),
+      h("div", { class: "user-text" }, m.text)
+    );
+  }
   const cost = m.costUsd != null && m.done ? ` · ${((m.durationMs || 0) / 1000).toFixed(1)}s · $${Number(m.costUsd).toFixed(4)}` : "";
+  // "Copy message" copies the reply's markdown source, wi-options / wi-question JSON blocks included
   return h(
     "div",
     { class: "msg" },
-    h("div", { class: "who" }, "Agent", !m.done ? " · working…" : cost),
+    h("div", { class: "who" }, h("span", {}, "Agent", !m.done ? " · working…" : cost), m.done && m.text ? copyIconButton(() => m.text, "Copy message") : null),
     m.tools && m.tools.length ? h("div", { class: "tool" }, m.tools.slice(-6).map((t) => h("div", {}, "↳ ", t)), m.tools.length > 6 ? h("div", {}, `… ${m.tools.length - 6} more`) : null) : null,
     m.text ? renderWithBlocks(m.text, linkBase, onChoose, interactive && m.done) : null,
     m.error ? h("p", { class: "error" }, m.error) : null

@@ -606,8 +606,9 @@ Built from the WI format itself (the linter's parsers, `connect/server/wi-struct
 
 ### Live refresh, settings, shortcuts
 - **Live refresh:** while a page for a project is open, the server watches that project's `.workitems/` (changes inside `.git/` are ignored) and pushes `changed` on the page's presence stream (debounced). The page re-renders in place, keeping scroll position and expanded sections. Chat, search and pages where you are typing show an **Updated — refresh** button instead. **↻** (or `r`) refreshes by hand.
-- **Settings (⚙, per browser):** editor for "Open in editor" and project-file links — VS Code, VS Code Insiders, Cursor, Windsurf, Zed, JetBrains, or *copy the path*; live refresh on/off.
-- **Keyboard (`?` lists them):** `/` search · `g o` overview · `g w` workitems · `g d` docs · `g p` graph · `g t` tokens · `g a` ask · `g h` home · `g g` guide · `r` refresh.
+- **Settings (⚙, per browser):** editor for "Open in editor" and project-file links — VS Code, VS Code Insiders, Cursor, Windsurf, Zed, JetBrains, or *copy the path*; live refresh on/off; collapse the left navigation on/off.
+- **Left navigation:** every link has an icon. The toggle at the bottom of the nav (or `[`) collapses it to an icon rail (labels become tooltips and stay readable by screen readers) and expands it again; the choice is kept per browser and applied before first paint. Below 900px wide the nav is always the rail, and the toggle opens the full nav as an overlay that closes on a link click, Esc or a click outside (not saved).
+- **Keyboard (`?` lists them):** `/` search · `g o` overview · `g w` workitems · `g d` docs · `g p` graph · `g t` tokens · `g a` ask · `g h` home · `g g` guide · `r` refresh · `[` collapse/expand the left nav · `Esc` close a dialog or the nav overlay.
 - **Docs "Mentioned in":** WIs whose text mentions the doc's slug, title or package name as a whole word (case-insensitive).
 
 ### Planning (`#/plan`)

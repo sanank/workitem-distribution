@@ -3,6 +3,7 @@
 // WI anchor form <a id="..."></a> and &nbsp;. Links allow http(s), # and relative paths only.
 
 import { editorUrl } from "./settings.js";
+import { iconSvg } from "./icons.js";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -14,6 +15,17 @@ function safeUrl(url) {
 
 // Set per render: where relative links (project files) resolve.
 let LINK_BASE = null;
+// Set per render: whether code blocks and quotes get a copy button (opts.copy).
+let COPY = true;
+
+/**
+ * Wrap a rendered block with a copy button. The click is handled once, in app.js
+ * (data-copy); lib/copy.js picks the text. The button holds no text of its own, so
+ * it never ends up in what is copied.
+ */
+function copyable(inner, label) {
+  return `<div class="copyable"><button class="copy-btn" type="button" data-copy aria-label="${label}" title="Copy">${iconSvg("copy", { cls: "copy-icon" })}${iconSvg("check", { cls: "check-icon" })}</button>${inner}</div>`;
+}
 
 /**
  * Link target for markdown links:
@@ -63,14 +75,18 @@ function splitRow(line) {
 
 /**
  * opts.linkBase: absolute project root — relative links open that file in the editor.
+ * opts.copy: false renders code blocks and quotes without copy buttons (default true).
  */
 export function renderMarkdown(src, opts = {}) {
   const prevBase = LINK_BASE;
+  const prevCopy = COPY;
   if (opts.linkBase !== undefined) LINK_BASE = opts.linkBase;
+  COPY = opts.copy !== false;
   try {
-    return renderBlocks(src);
+    return renderBlocks(src, 0);
   } finally {
     LINK_BASE = prevBase;
+    COPY = prevCopy;
   }
 }
 
@@ -85,7 +101,8 @@ export function renderInline(text, opts = {}) {
   }
 }
 
-function renderBlocks(src) {
+/** @param {number} quoteDepth  >0 inside a blockquote — only the outermost quote gets a button */
+function renderBlocks(src, quoteDepth) {
   const lines = String(src || "").replace(/\r\n?/g, "\n").split("\n");
   const out = [];
   let i = 0;
@@ -108,7 +125,8 @@ function renderBlocks(src) {
       i++;
       while (i < lines.length && !lines[i].trim().startsWith(marker)) body.push(lines[i++]);
       i++;
-      out.push(`<pre><code${fence[3] ? ` data-lang="${esc(fence[3])}"` : ""}>${esc(body.join("\n"))}</code></pre>`);
+      const pre = `<pre><code${fence[3] ? ` data-lang="${esc(fence[3])}"` : ""}>${esc(body.join("\n"))}</code></pre>`;
+      out.push(COPY ? copyable(pre, "Copy code") : pre);
       continue;
     }
 
@@ -151,7 +169,8 @@ function renderBlocks(src) {
       flushPara();
       const body = [];
       while (i < lines.length && /^\s*>/.test(lines[i])) body.push(lines[i++].replace(/^\s*>\s?/, ""));
-      out.push(`<blockquote>${renderBlocks(body.join("\n"))}</blockquote>`);
+      const quote = `<blockquote>${renderBlocks(body.join("\n"), quoteDepth + 1)}</blockquote>`;
+      out.push(COPY && !quoteDepth ? copyable(quote, "Copy quote") : quote);
       continue;
     }
 

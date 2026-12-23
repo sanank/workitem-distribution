@@ -1,7 +1,7 @@
 // User settings for the web view (kept in this browser, shared by all projects).
 
 const KEY = "connect-settings";
-const DEFAULTS = { editor: "vscode", liveRefresh: true };
+const DEFAULTS = { editor: "vscode", liveRefresh: true, navCollapsed: false };
 
 /** Editors that open files through a URL scheme. `copy` copies the path instead. */
 export const EDITORS = {

@@ -134,11 +134,39 @@ td code { white-space: nowrap; }
 .global-search { margin-left: auto; }
 .global-search input { width: 320px; }
 /* body is a column: topbar, layout (grows), footer — so the footer sits at the bottom on short pages */
-.layout { display: grid; grid-template-columns: 190px 1fr; flex: 1 0 auto; }
-.sidenav { padding: 16px 10px; border-right: 1px solid var(--border); background: var(--surface); }
-.sidenav a { display: block; padding: 7px 12px; border-radius: 6px; color: var(--text-2); }
-.sidenav a:hover { background: var(--surface-2); text-decoration: none; }
-.sidenav a.active { background: var(--surface-2); color: var(--text); font-weight: 600; }
+.layout { display: grid; grid-template-columns: 200px 1fr; flex: 1 0 auto; }
+.sidenav { border-right: 1px solid var(--border); background: var(--surface); min-width: 0; }
+/* The links and the toggle stay in view while the page scrolls */
+.nav-scroll { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; padding: 16px 6px; }
+/* The same box in every state (full nav, rail, overlay), so icons never move — only the nav's width changes.
+   Icon left edge = 6px nav padding + 11px link padding = 17px, which centres the 18px icon in the 52px rail. */
+.sidenav a, .nav-toggle {
+  display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 11px; border-radius: 6px; line-height: 20px;
+  color: var(--text-2); white-space: nowrap; overflow: hidden;
+}
+.sidenav a:hover, .nav-toggle:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
+.sidenav a.active { background: var(--surface-2); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.nav-icon { flex: none; display: inline-flex; width: 18px; height: 18px; }
+.nav-icon:empty { display: none; }
+.nav-label { overflow: hidden; text-overflow: ellipsis; }
+.nav-toggle { width: 100%; margin-top: 12px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; text-align: left; }
+
+/* Icon rail: collapsed (setting) or a narrow window. Labels stay in the page for screen readers. */
+:root.nav-rail .layout { grid-template-columns: 52px 1fr; }
+:root.nav-rail:not(.nav-open) .nav-label {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+:root.nav-animate .layout { transition: grid-template-columns 0.18s ease; }
+
+/* Narrow window: the toggle opens the full nav over the page */
+:root.nav-open .nav-scroll {
+  position: fixed; top: 0; left: 0; bottom: 0; z-index: 70; width: 230px; max-height: none;
+  background: var(--surface); border-right: 1px solid var(--border); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+}
+:root[data-theme="brand"].nav-open .nav-scroll { background: #1a0d40; }
+@media (prefers-reduced-motion: reduce) { :root.nav-animate .layout { transition: none; } }
+@media (forced-colors: active) { .sidenav a.active { outline: 2px solid Highlight; box-shadow: none; } }
 main { padding: 24px 32px 48px; min-width: 0; outline: none; }
 .page-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .page-head h1 { margin: 0; }
@@ -229,6 +257,32 @@ th { white-space: nowrap; }
 .md li.task { margin-bottom: 2px; }
 mark { background: var(--accent-wash); color: var(--text); border-radius: 3px; padding: 0 2px; }
 
+/* --- Copy buttons: code blocks and quotes (lib/markdown.js), chat messages (lib/chatpanel.js) --- */
+.copyable { position: relative; margin: 8px 0; }
+.copyable > pre, .copyable > blockquote { margin: 0; padding-right: 44px; }
+.copy-btn {
+  position: absolute; top: 6px; right: 6px; z-index: 1;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-width: 28px; height: 28px; padding: 0 6px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-2);
+  font: 12px var(--font); cursor: pointer; opacity: 0; transition: opacity 0.12s;
+}
+.copyable:hover > .copy-btn, .copyable:focus-within > .copy-btn, .copy-btn[data-state] { opacity: 1; }
+.copy-btn:hover { background: var(--surface-2); color: var(--text); }
+.copy-btn .icon { flex: none; }
+.copy-btn .check-icon, .copy-btn[data-state="copied"] .copy-icon { display: none; }
+.copy-btn[data-state="copied"] .check-icon { display: inline; }
+.copy-btn[data-state="copied"] { color: var(--good-text); }
+.copy-btn[data-state="failed"] { color: var(--critical); }
+/* The label is generated content, so it never becomes part of a quote's copied text */
+.copy-btn[data-state="copied"]::after { content: "Copied"; }
+.copy-btn[data-state="failed"]::after { content: "Copy failed"; }
+@media (hover: none) { .copy-btn { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .copy-btn { transition: none; } }
+/* In a message header: always shown, no frame until hovered */
+.copy-btn.inline { position: static; opacity: 1; min-width: 24px; height: 24px; padding: 0 4px; border-color: transparent; background: none; color: var(--muted); }
+.copy-btn.inline:hover { border-color: var(--border); background: var(--surface-2); color: var(--text); }
+
 /* --- Diff --- */
 .diff { font-family: var(--mono); font-size: 12.5px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; }
 .diff div { padding: 0 10px; white-space: pre-wrap; }
@@ -275,7 +329,7 @@ mark { background: var(--accent-wash); color: var(--text); border-radius: 3px; p
 .chat .messages { flex: 1; overflow-y: auto; padding-right: 6px; }
 .msg { margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
 .msg.user { background: var(--surface-2); margin-left: 15%; }
-.msg .who { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.msg .who { font-size: 12px; color: var(--muted); margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
 .msg .tool { font-size: 12px; color: var(--muted); font-family: var(--mono); }
 .chat form { display: flex; gap: 8px; padding-top: 10px; }
 .chat textarea { flex: 1; resize: vertical; min-height: 44px; max-height: 200px; }
@@ -283,11 +337,6 @@ mark { background: var(--accent-wash); color: var(--text); border-radius: 3px; p
 .suggestions button { font-size: 12.5px; }
 
 @media (max-width: 800px) {
-  .layout { grid-template-columns: 1fr; }
-  .sidenav { overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 6px; }
-  .sidenav > div:not([hidden]) { display: flex; gap: 2px; }
-  .sidenav a { white-space: nowrap; }
-  .sidenav hr { display: none; }
   .global-search input { width: 160px; }
   main { padding: 16px; }
 }

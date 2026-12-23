@@ -12,6 +12,8 @@
   <meta name="theme-color" content="#4e09cf">
   <!-- Apply the saved theme before first paint (no flash of the wrong theme) -->
   <script>try { var t = localStorage.getItem("connect-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <!-- Show the left nav as the icon rail before first paint when it is collapsed or the window is narrow (lib/nav.js keeps it in step) -->
+  <script>try { var s = JSON.parse(localStorage.getItem("connect-settings") || "{}"); if (s.navCollapsed || matchMedia("(max-width: 899px)").matches) document.documentElement.classList.add("nav-rail"); } catch (e) {}</script>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -32,23 +34,26 @@
   </header>
   <div class="server-banner" id="server-banner" role="status" hidden></div>
   <div class="layout">
-    <nav class="sidenav" aria-label="Sections">
-      <div class="nav-project">
-        <a href="#/" data-nav="overview">Overview</a>
-        <a href="#/workitems" data-nav="workitems">Workitems</a>
-        <a href="#/plan" data-nav="plan">Plan</a>
-        <a href="#/docs" data-nav="docs">Docs</a>
-        <a href="#/graph" data-nav="graph">Project graph</a>
-        <a href="#/tokens" data-nav="tokens">Token usage</a>
-        <a href="#/chat" data-nav="chat">Ask the agent</a>
-        <hr>
-        <a href="/">All projects</a>
-        <a href="/#/doc">Workitem guide</a>
-      </div>
-      <div class="nav-home">
-        <a href="#/" data-nav="home">Projects</a>
-        <a href="#/doc" data-nav="guide">Workitem guide</a>
-        <a href="#/ask" data-nav="ask">Ask about Workitem</a>
+    <nav class="sidenav" id="sidenav" aria-label="Sections">
+      <div class="nav-scroll">
+        <div class="nav-project">
+          <a href="#/" data-nav="overview" data-icon="overview"><span class="nav-icon"></span><span class="nav-label">Overview</span></a>
+          <a href="#/workitems" data-nav="workitems" data-icon="workitems"><span class="nav-icon"></span><span class="nav-label">Workitems</span></a>
+          <a href="#/plan" data-nav="plan" data-icon="plan"><span class="nav-icon"></span><span class="nav-label">Plan</span></a>
+          <a href="#/docs" data-nav="docs" data-icon="docs"><span class="nav-icon"></span><span class="nav-label">Docs</span></a>
+          <a href="#/graph" data-nav="graph" data-icon="graph"><span class="nav-icon"></span><span class="nav-label">Project graph</span></a>
+          <a href="#/tokens" data-nav="tokens" data-icon="tokens"><span class="nav-icon"></span><span class="nav-label">Token usage</span></a>
+          <a href="#/chat" data-nav="chat" data-icon="chat"><span class="nav-icon"></span><span class="nav-label">Ask the agent</span></a>
+          <hr>
+          <a href="/" data-icon="projects"><span class="nav-icon"></span><span class="nav-label">All projects</span></a>
+          <a href="/#/doc" data-icon="guide"><span class="nav-icon"></span><span class="nav-label">Workitem guide</span></a>
+        </div>
+        <div class="nav-home">
+          <a href="#/" data-nav="home" data-icon="projects"><span class="nav-icon"></span><span class="nav-label">Projects</span></a>
+          <a href="#/doc" data-nav="guide" data-icon="guide"><span class="nav-icon"></span><span class="nav-label">Workitem guide</span></a>
+          <a href="#/ask" data-nav="ask" data-icon="ask"><span class="nav-icon"></span><span class="nav-label">Ask about Workitem</span></a>
+        </div>
+        <button class="nav-toggle" id="nav-toggle" type="button" aria-controls="sidenav" aria-expanded="true" title="Collapse navigation ([)"><span class="nav-icon"></span><span class="nav-label">Collapse</span></button>
       </div>
     </nav>
     <main id="view" tabindex="-1"></main>
