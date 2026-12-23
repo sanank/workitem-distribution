@@ -8,6 +8,9 @@
  * Effective value = preset, overridden key by key by the user config, then by env.
  * The user file stays sparse, so a release that changes a preset value reaches every
  * key the user never touched, and an update never overwrites what the user did set.
+ *
+ * The user file also holds `port80` (boolean, default true: listen for the named URL).
+ * It is not a lifetime value: `load()` does not report it, and lifetime writes keep it.
  */
 
 const fs = require("fs");
@@ -96,13 +99,22 @@ function readPreset() {
   return out;
 }
 
-/** The user's sparse config: { values, warnings } — unknown or invalid keys are dropped with a warning. */
+/**
+ * The user's sparse config: { values, other, warnings } — unknown or invalid keys are
+ * dropped with a warning. `other` = valid non-lifetime keys (port80), kept by every write.
+ */
 function readUser() {
   const raw = readJson(userFile());
   const values = {};
+  const other = {};
   const warnings = [];
-  if (!raw || typeof raw !== "object") return { values, warnings };
+  if (!raw || typeof raw !== "object") return { values, other, warnings };
   for (const [k, v] of Object.entries(raw)) {
+    if (k === "port80") {
+      if (typeof v === "boolean") other.port80 = v;
+      else warnings.push("connect-settings.json: port80 must be true or false — using true");
+      continue;
+    }
     if (!KEYS.includes(k)) {
       warnings.push(`connect-settings.json: unknown key '${k}' ignored`);
       continue;
@@ -113,7 +125,7 @@ function readUser() {
       warnings.push(`connect-settings.json: ${e.message} — using the preset`);
     }
   }
-  return { values, warnings };
+  return { values, other, warnings };
 }
 
 function readEnv(env = process.env) {
@@ -168,7 +180,8 @@ function writeUser(values) {
  * Keys may use the CLI spelling. Returns load().
  */
 function update({ set = {}, reset = [] } = {}) {
-  const next = { ...readUser().values };
+  const user = readUser();
+  const next = { ...user.values };
   const valid = {};
   for (const [k, v] of Object.entries(set)) {
     const key = keyOf(k);
@@ -176,7 +189,7 @@ function update({ set = {}, reset = [] } = {}) {
   }
   for (const k of reset) delete next[keyOf(k)];
   Object.assign(next, valid);
-  writeUser(next);
+  writeUser({ ...next, ...user.other });
   return load();
 }
 
@@ -185,4 +198,15 @@ function resetUser(key) {
   return update({ reset: key ? [key] : KEYS });
 }
 
-module.exports = { KEYS, ENV, ALIASES, PRESET_FILE, userFile, validate, keyOf, load, update, resetUser };
+/** Whether the server should listen on port 80 for the named URL (default true). */
+function port80() {
+  return readUser().other.port80 !== false;
+}
+
+/** Save the port 80 choice; it applies when the server next starts. */
+function setPort80(on) {
+  const user = readUser();
+  writeUser({ ...user.values, ...user.other, port80: !!on });
+}
+
+module.exports = { port80, setPort80, KEYS, ENV, ALIASES, PRESET_FILE, userFile, validate, keyOf, load, update, resetUser };

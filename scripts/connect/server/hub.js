@@ -8,6 +8,9 @@
  * Token and last port persist in connect-session.json, so a restart serves open
  * tabs at the same URL with the same token.
  *
+ * Also listens on 127.0.0.1:80 when it is free, so http://workitem.localhost/ works
+ * without a port; when it is not, the reason goes to connect.json and the log.
+ *
  * Lifetime (lifecycle.js): after `hibernateSeconds` with no page the server releases
  * its heavy parts but keeps serving; it exits only after `idleStopHours` idle outside
  * the daily keep-alive window. Values: preset + user config + env (utils/connect-settings.js).
@@ -15,11 +18,12 @@
 
 const fs = require("fs");
 const path = require("path");
-const { createServer, listen } = require("./index");
+const { createServer, listen, listenIfFree } = require("./index");
 const { createLifecycle } = require("./lifecycle");
 const session = require("./connect-session");
 const { clearCache } = require("./tokens");
 const { ensureHome } = require("../../utils/registry");
+const { NAMED_HOST, DEFAULT_HTTP_PORT, baseUrl, wantedHttpPort, describeReason } = require("../../utils/connect-url");
 
 const DEFAULT_PORT = 4560;
 
@@ -29,21 +33,37 @@ function stateFile() {
 
 const log = (msg) => console.log(`[${new Date().toISOString()}] ${msg}`);
 
+/** Bring up the named URL's listener: { httpPort, httpPortReason }. Never fatal. */
+async function startHttpPort(httpServer, mainPort) {
+  const wanted = wantedHttpPort();
+  // The main listener already serves that port (--port 80)
+  if (mainPort === DEFAULT_HTTP_PORT || mainPort === wanted.port) return { httpPort: mainPort, httpPortReason: null };
+  if (!wanted.port) return { httpPort: null, httpPortReason: wanted.reason };
+  const r = await listenIfFree(httpServer, wanted.port);
+  return { httpPort: r.port, httpPortReason: r.reason };
+}
+
 /**
  * Start the server. `port` (explicit --port) wins; otherwise the last port from
  * connect-session.json, then the default — the next free port only if that one is taken.
  */
 async function startHub({ port } = {}) {
   const sess = session.load();
-  const { server, info, activity, watcher } = createServer({ token: sess.token });
+  const { server, httpServer, info, activity, watcher } = createServer({ token: sess.token });
   const actual = await listen(server, Number(port) || sess.port || DEFAULT_PORT);
   info.port = actual;
   session.savePort(actual);
+  const { httpPort, httpPortReason } = await startHttpPort(httpServer, actual);
 
-  const exit = () => {
+  const close = () => {
     lifecycle.stop();
-    server.close();
-    if (server.closeAllConnections) server.closeAllConnections(); // presence streams
+    for (const s of [server, httpServer]) {
+      s.close();
+      if (s.closeAllConnections) s.closeAllConnections(); // presence streams
+    }
+  };
+  const exit = () => {
+    close();
     process.exit(0);
   };
 
@@ -61,7 +81,7 @@ async function startHub({ port } = {}) {
   server.on("close", () => lifecycle.stop());
 
   const sf = stateFile();
-  fs.writeFileSync(sf, JSON.stringify({ pid: process.pid, port: actual, startedAt: info.startedAt, toolDir: path.resolve(__dirname, "..", "..") }, null, 2));
+  fs.writeFileSync(sf, JSON.stringify({ pid: process.pid, port: actual, httpPort, httpPortReason, startedAt: info.startedAt, toolDir: path.resolve(__dirname, "..", "..") }, null, 2));
 
   const cleanup = () => {
     try {
@@ -80,7 +100,8 @@ async function startHub({ port } = {}) {
       (st.idleStopHours > 0 ? `, stops after ${st.idleStopHours}h idle` : ", never stops on idle") +
       window
   );
-  return { server, port: actual, lifecycle };
+  log(httpPort ? `named URL: ${baseUrl(NAMED_HOST, httpPort)}` : `named URL: ${baseUrl(NAMED_HOST, actual)} — port 80 not used: ${describeReason(httpPortReason).reason}`);
+  return { server, port: actual, httpPort, httpPortReason, lifecycle, close };
 }
 
 if (require.main === module) {

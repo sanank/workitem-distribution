@@ -5,7 +5,8 @@
  *   1. registers the project(s) in this folder in the global workitem home
  *      (they need a project id — `workitem --init` assigns one),
  *   2. starts the shared server in the background if it is not running,
- *   3. opens http://localhost:<port>/?projId=<id> in the default browser.
+ *   3. opens http://workitem.localhost/?projId=<id> in the default browser (with the port
+ *      when port 80 is not available; localhost:<port> when the name may not resolve).
  *
  * Usage (via cli.js):
  *   workitem --connect [--port <n>] [--no-open]   Open this project
@@ -15,6 +16,8 @@
  *                                                 Set one lifetime value in the user config
  *   workitem --connect --lifetime-reset [key]     Drop user value(s) so the preset applies again
  *   workitem --connect --reset-token              New connect token; a running server restarts on its port
+ *   workitem --connect --port80 <on|off>          Listen on port 80 for the named URL (next server start)
+ *   workitem --connect --hosts <add|remove|status>  Optional hosts file entry for the name
  *   workitem --connect --foreground [--port <n>]  Run the server in this terminal (debugging)
  */
 
@@ -25,6 +28,7 @@ const { spawn } = require("child_process");
 const { registerExisting, listRegisteredProjects, home, ensureHome } = require("../utils/registry");
 const settings = require("../utils/connect-settings");
 const { probeHealth } = require("../utils/connect-control");
+const { NAMED_HOST, portalUrls, describeReason } = require("../utils/connect-url");
 
 const HUB = path.join(__dirname, "..", "connect", "server", "hub.js");
 
@@ -146,7 +150,15 @@ async function list() {
   const st = await runningServer();
   const health = st ? await probeHealth(st.port) : null;
   const state = health && health.state ? ` — ${health.state}` : "";
-  console.log(st ? `connect server: http://localhost:${st.port}/ (pid ${st.pid}, since ${st.startedAt})${state}` : "connect server: not running");
+  if (st) {
+    const urls = await portalUrls(st);
+    console.log(`connect server: ${urls.named || urls.local} (pid ${st.pid}, since ${st.startedAt})${state}`);
+    if (urls.named) console.log(`  also at        ${urls.local}`);
+    if (!urls.httpUp) {
+      const { reason, fix } = describeReason(urls.reason);
+      console.log(`  port 80        not used: ${reason}\n                 To fix: ${fix}`);
+    }
+  } else console.log("connect server: not running");
   const c = settings.load();
   console.log("");
   printLifetime(c);
@@ -201,6 +213,54 @@ async function lifetime(flags) {
   console.log(`\nSaved to ${settings.userFile()}${(await runningServer()) ? " — the running server applies it within a minute." : "."}`);
 }
 
+/** --port80 on|off: save whether the server listens on port 80; applies at its next start. */
+async function port80(value) {
+  const v = String(value).toLowerCase();
+  if (v !== "on" && v !== "off") {
+    console.log("Usage: workitem --connect --port80 <on|off>");
+    process.exitCode = 1;
+    return;
+  }
+  settings.setPort80(v === "on");
+  console.log(`Port 80 for http://${NAMED_HOST}/ is ${v}. Saved to ${settings.userFile()}.`);
+  if (await runningServer()) console.log("The running server keeps its ports until it restarts: workitem --connect --stop, then workitem --connect");
+}
+
+/** --hosts add|remove|status: the optional hosts file entry. Never elevates. */
+function hosts(action) {
+  const hf = require("../utils/hosts-file");
+  if (!["add", "remove", "status"].includes(action)) {
+    console.log("Usage: workitem --connect --hosts <add|remove|status>");
+    process.exitCode = 1;
+    return;
+  }
+  try {
+    const r = hf[action]();
+    if (action === "status") {
+      console.log(`${r.file}: ${r.present ? "has" : "does not have"} the workitem entry for ${NAMED_HOST}`);
+      if (r.conflict) console.log(`  The name is also mapped by another line: ${r.conflict}`);
+    } else if (r.conflict) {
+      console.log(`Not changed: ${r.file} already maps ${NAMED_HOST}:\n  ${r.conflict}\nRemove that line first if you want workitem to manage it.`);
+      process.exitCode = 1;
+    } else if (!r.changed) {
+      console.log(`Nothing to do: ${r.file} ${action === "add" ? "already has" : "does not have"} the workitem entry.`);
+    } else {
+      console.log(`${action === "add" ? "Added" : "Removed"} the ${NAMED_HOST} entry in ${r.file} (previous version: ${hf.backupPath(r.file)}).`);
+    }
+  } catch (e) {
+    process.exitCode = 1;
+    if (!hf.isPermissionError(e)) {
+      console.log(e.message);
+      return;
+    }
+    const cli = path.join(__dirname, "..", "cli.js");
+    const win = process.platform === "win32";
+    console.log(`No permission to change ${hf.hostsPath()} — nothing was changed.`);
+    console.log(win ? "Run this in a terminal opened as administrator:" : "Run this:");
+    console.log(win ? `  node "${cli}" --connect --hosts ${action}` : `  sudo "${process.execPath}" "${cli}" --connect --hosts ${action}`);
+  }
+}
+
 /** --reset-token: rotate the token; a running server restarts on the same port so it uses it. */
 async function resetToken() {
   const session = require("../connect/server/connect-session");
@@ -218,6 +278,8 @@ async function resetToken() {
 
 async function connect(projectRoot, wiRoot, flags = {}) {
   if (flags.lifetimeSet || flags.lifetimeReset) return lifetime(flags);
+  if (flags.port80 !== undefined) return port80(flags.port80);
+  if (flags.hosts !== undefined) return hosts(flags.hosts);
   if (flags.resetToken) return resetToken();
   if (flags.list) return list();
   if (flags.stop) return stop();
@@ -247,8 +309,8 @@ async function connect(projectRoot, wiRoot, flags = {}) {
       return;
     }
     const { startHub } = require("../connect/server/hub");
-    const { port } = await startHub({ port: flags.port });
-    st = { port };
+    const { port, httpPort, httpPortReason } = await startHub({ port: flags.port });
+    st = { pid: process.pid, port, httpPort, httpPortReason };
     console.log("Ctrl+C to stop.");
   } else {
     st = await runningServer();
@@ -259,8 +321,12 @@ async function connect(projectRoot, wiRoot, flags = {}) {
   }
 
   // 3. Open
-  const url = `http://localhost:${st.port}/${ids.length === 1 ? `?projId=${encodeURIComponent(ids[0])}` : ""}`;
+  const urls = await portalUrls(st);
+  const query = ids.length === 1 ? `?projId=${encodeURIComponent(ids[0])}` : "";
+  const url = urls.open + query;
   console.log(`connect: ${url}`);
+  if (urls.open !== urls.local) console.log(`  or:    ${urls.local}${query}`);
+  if (!urls.resolves) console.log(`  Tip: to open it as http://${NAMED_HOST}/, add the name to your hosts file: workitem --connect --hosts add`);
   if (ids.length > 1) console.log(`  ${ids.length} projects registered from this folder — pick one in the page.`);
   // ?launch=<nonce> lets a tab already open for this project take over (one tab per project)
   if (!flags.noOpen) openBrowser(`${url}${url.includes("?") ? "&" : "?"}launch=${require("crypto").randomBytes(4).toString("hex")}`);

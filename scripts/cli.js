@@ -21,6 +21,7 @@
  *   workitem --connect [--port <n>] [--no-open] [--list] [--stop] [--foreground]
  *   workitem --connect --keep-alive <HH:MM-HH:MM|off> | --idle-stop <hours|0> | --hibernate-after <s>
  *   workitem --connect --lifetime-reset [key] | --reset-token
+ *   workitem --connect --port80 <on|off> | --hosts <add|remove|status>
  *                                              (one shared web view for all projects)
  *   workitem --plan [<session>]                (planning sessions from the web view)
  *   workitem --plan --confirm <session>        (turn a session's drafts into WI(s), commit)
@@ -240,6 +241,9 @@ function parseArgs(argv) {
       parsed.flags.lifetimeSet[key] = i + 1 < args.length ? args[++i] : "";
     } else if (arg === "--lifetime-reset") {
       parsed.flags.lifetimeReset = i + 1 < args.length && !args[i + 1].startsWith("-") ? args[++i] : true;
+    } else if (arg === "--port80" || arg === "--hosts") {
+      // validated by commands/connect.js; a missing value prints the usage
+      parsed.flags[arg.slice(2)] = i + 1 < args.length && !args[i + 1].startsWith("-") ? args[++i] : "";
     } else if (arg === "--reset-token") {
       parsed.flags.resetToken = true;
     } else if (arg === "--restrict") {
@@ -946,6 +950,8 @@ function handleEnter() {
   console.log("  --connect --idle-stop <hours|0> Stop after this long idle outside the window (0 = never)");
   console.log("  --connect --hibernate-after <s> Release heavy parts after this many seconds with no page");
   console.log("  --connect --lifetime-reset [key] Drop your value(s) so the preset applies (keep-alive, idle-stop, hibernate-after)");
+  console.log("  --connect --port80 <on|off>     Listen on port 80 so http://workitem.localhost/ needs no port (next server start)");
+  console.log("  --connect --hosts <add|remove|status>  Optional hosts file entry, for browsers that can't resolve workitem.localhost");
   console.log("  --connect --reset-token         New connect token (open pages reload once)");
   console.log("  --plan [session]                List web planning sessions / show one");
   console.log("  --plan --confirm <session>      Create the WI(s) from a session's drafts and commit");

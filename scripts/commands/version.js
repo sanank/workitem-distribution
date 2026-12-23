@@ -96,12 +96,18 @@ const VERSIONS = [
   {
     version: "1.10.0",
     date: "2026-12-23",
-    status: "current",
+    status: "previous",
     notes: "Connect server lifetime and page resilience: with no page open the server hibernates (releases file watchers and caches, same token, wakes on the next page or API call) and stops only after a long idle (preset 8h, 0 = never) outside an optional daily keep-alive window; the values are a shipped preset plus your own sparse config, set with --connect --keep-alive, --idle-stop, --hibernate-after or --lifetime-reset, or in Settings ⚙ › Server lifetime; the token and port persist across restarts and --connect --reset-token rotates the token; --connect --list shows the server state and the source of each value (WI#020); the page reconnects by itself without a reload (it reloads only for a new token), unsent text in chat boxes and the new-plan and new-Lab forms is saved in the browser and restored after a refresh, and --connect reuses the tab already open for a project (WI#021)",
+  },
+  {
+    version: "1.11.0",
+    date: "2026-12-23",
+    status: "current",
+    notes: "The portal opens by name at http://workitem.localhost/. The connect server also listens on 127.0.0.1:80 when it is free; otherwise the name works with the port, and localhost:<port> always works. --connect --port80 <on|off> controls port 80, --connect --hosts <add|remove|status> manages an optional hosts file entry, and --connect --list says why port 80 is not used. Open tabs, unsent drafts and the theme on localhost:<port> don't carry over to the new address (WI#022).",
   },
 ];
 
-const CURRENT_VERSION = "1.10.0";
+const CURRENT_VERSION = "1.11.0";
 
 // WI file schema version — separate from the tool version. 1.1.0 (tool 1.7.0)
 // added the identity header; v1.0.0 files are still read and linted.

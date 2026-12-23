@@ -45,6 +45,8 @@ This table is the command reference: `SKILL.md` routes to these sections, and th
 | `--connect --list` / `--connect --stop` | Server state, lifetime values and registered projects / stop the shared server | [Connect](#connect) |
 | `--connect --keep-alive <HH:MM-HH:MM\|off>` / `--idle-stop <hours\|0>` / `--hibernate-after <seconds>` | Set one server lifetime value in your config | [Lifetime](#lifetime) |
 | `--connect --lifetime-reset [keep-alive\|idle-stop\|hibernate-after]` | Drop your value(s) so the preset applies again | [Lifetime](#lifetime) |
+| `--connect --port80 <on\|off>` | Listen on port 80 so `http://workitem.localhost/` needs no port (default on; next server start) | [Named URL](#named-url) |
+| `--connect --hosts <add\|remove\|status>` | Optional hosts file entry for browsers that can't resolve `workitem.localhost` | [Named URL](#named-url) |
 | `--connect --reset-token` | New connect token (a running server restarts on its port; open pages reload once) | [Security](#security) |
 | `--plan [<session>]` | List planning sessions from the web view / show one | [Connect](#connect) |
 | `--plan --confirm <session>` / `--plan --discard <session>` | Turn a session's drafts into WIs and commit / delete the session | [Connect](#connect) |
@@ -548,7 +550,7 @@ A doc is stale when `updated` is older than `staleAfterDays` (default 90, set in
 
 ## Connect
 
-One shared local server for every project on the machine. `/workitem --connect` registers the current project, starts the server in the background if it is not running, and opens `http://localhost:<port>/?projId=<project id>`.
+One shared local server for every project on the machine. `/workitem --connect` registers the current project, starts the server in the background if it is not running, and opens `http://workitem.localhost/?projId=<project id>` (see [Named URL](#named-url) for when a port or `localhost` is used instead).
 
 | Command | Behaviour |
 | --- | --- |
@@ -560,7 +562,26 @@ One shared local server for every project on the machine. `/workitem --connect` 
 | `--connect --idle-stop <hours\|0>` | Hours idle outside the window before the server stops (`0` = never) |
 | `--connect --hibernate-after <seconds>` | Seconds with no page before the server hibernates (at least 10) |
 | `--connect --lifetime-reset [key]` | Remove your value for `keep-alive`, `idle-stop` or `hibernate-after` (no key: all) so the preset applies again |
+| `--connect --port80 <on\|off>` | Whether the server listens on port 80 for the named URL (default on). Applies when the server next starts |
+| `--connect --hosts <add\|remove\|status>` | Add, remove or check the optional hosts file entry for `workitem.localhost` |
 | `--connect --reset-token` | Rotate the connect token (see Security) |
+
+### Named URL
+
+The portal answers at `http://workitem.localhost/`. The name needs no DNS or hosts entry in Chrome, Edge and Firefox, and `.localhost` is reserved for local use, so it can't clash with a real site.
+
+| Name expected to resolve | Port 80 listener | `--connect` opens |
+| --- | --- | --- |
+| yes | up | `http://workitem.localhost/` |
+| yes | not used | `http://workitem.localhost:<port>/` |
+| no | any | `http://localhost:<port>/`, with a tip about `--hosts add` |
+
+- `http://localhost:<port>/` always works; `--connect` prints it as the fallback. A server started by an older version is opened there until it restarts.
+- **Port 80:** after the main port is up, the server also listens on `127.0.0.1:80`. It first tries to connect there and leaves the port alone if anything answers. A busy or denied port is never fatal: `connect.json` records `httpPort` (null when not used) and `httpPortReason`, and `--connect --list` prints the reason and the fix. macOS and Linux may refuse port 80 to normal users; the server is never run as root.
+- **`--port80 off`** frees port 80 for another local server. It is saved as `port80` in `connect-settings.json`; lifetime changes and resets keep it. `WORKITEM_CONNECT_HTTP_PORT` (tests) overrides it: another port number, or `0` for no listener.
+- **Name expected to resolve:** always on Windows and Linux; on macOS only when the system resolver returns a loopback address, since Safari may rely on it.
+- **`--hosts`** is opt-in and only needed when a browser can't resolve the name. It manages one marked block in the system hosts file, saves the previous version as `hosts.workitem-backup` beside it, and refuses to add when another line already maps the name. It never elevates: without permission it changes nothing and prints the command to run as administrator or with `sudo`. **Agent:** run `add` or `remove` only when the user asks for it, and pass on the admin command it prints instead of elevating.
+- Browsers keep data per address, so open tabs, unsent drafts and page settings on `localhost:<port>` don't carry over to the named URL.
 
 ### Lifetime
 - Each open page holds one presence stream (`GET /api/presence`, server-sent events). An open stream or a running API request (e.g. a chat answer) counts as activity.
@@ -587,7 +608,7 @@ One shared local server for every project on the machine. `/workitem --connect` 
 ### Project identity and the global registry
 - Every project has a **project id** and a **name** in `.workitems/meta.json` (`projectId`, `projectName`). The id looks like `<slug>-<6 hex>` (e.g. `shop-api-0fe185`), never changes, and is what the URL carries (`?projId=`). The name is for display and can change.
 - `--init` assigns the id (new projects and repair mode) and fixes it: missing or malformed id → new id; a copied folder whose id is still used by the original → new id; a moved project → registry path updated. `--init --name "<name>"` sets the name; in a monorepo use `--name "<project>=<name>[,<project>=<name>]"`.
-- The global workitem home (`~/.workitem/`, override with `WORKITEM_HOME`) links ids to folders: `projects.json` (registry), `connect.json` (running server pid/port), `connect-session.json` (token and last port, kept across restarts), `connect-settings.json` (your lifetime values), `connect.log`.
+- The global workitem home (`~/.workitem/`, override with `WORKITEM_HOME`) links ids to folders: `projects.json` (registry), `connect.json` (running server pid and ports), `connect-session.json` (token and last port, kept across restarts), `connect-settings.json` (your lifetime values and `port80`), `connect.log`.
 - `--connect` only registers projects that already have an id; it never rewrites `meta.json`.
 
 ### What it shows
@@ -657,7 +678,7 @@ Usage is counted once per API response (transcripts repeat a response across lin
 - Uses the user's Claude Code login; each answer is billed like any Claude Code request. Override the binary with `WORKITEM_CLAUDE_BIN`.
 
 ### Security
-- Binds to `127.0.0.1`; rejects requests whose `Host` is not localhost (DNS rebinding).
+- Binds to `127.0.0.1` only: the main port, plus port 80 for the [named URL](#named-url) when it is free (same handler, token and checks). Rejects requests whose `Host` is not localhost or exactly `workitem.localhost` — no wildcard, so other `*.localhost` names get 403 (DNS rebinding).
 - Every agent the web view starts (project chat, tool chat, planning) runs `claude -p --restricted`: your user/project/local Claude settings are ignored (so the project's `Write(.workitems/*)` / `Bash(...)` allow rules don't apply), command-running tools are removed, and file tools are confined to its working folders. The chats get only Read/Glob/Grep; planning additionally gets `Edit` inside its own draft folder.
 - Every `/api` call needs the connect token injected into the page; other sites cannot read the page, so they cannot call the API.
 - The token **persists** in `~/.workitem/connect-session.json` (user-only permissions, same trust level as `projects.json`) with the last port, so a restart keeps open tabs working. This does not widen exposure: the server still binds to 127.0.0.1 and checks `Host`. `--connect --reset-token` revokes it: a new token, a running server restarts on the same port, open pages reload once. `--connect --stop` keeps it.

@@ -7,7 +7,7 @@
  *
  *   ~/.workitem/
  *   ├── projects.json   # { projects: { <projectId>: { name, projectRoot, wiRoot, registeredAt, lastSeen } } }
- *   ├── connect.json    # running connect server: { pid, port, startedAt }
+ *   ├── connect.json    # running connect server: { pid, port, httpPort, httpPortReason, startedAt, toolDir }
  *   └── connect.log
  *
  * Each project's own identity lives in its .workitems/meta.json:

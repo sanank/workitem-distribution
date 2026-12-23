@@ -7,8 +7,9 @@
  * Plain node:http, no dependencies — runs under Node or Bun.
  *
  * Security (it is a local server that can start an agent):
- *   - binds to 127.0.0.1 only
- *   - rejects requests whose Host header is not localhost/127.0.0.1 (DNS rebinding)
+ *   - binds to 127.0.0.1 only (main port, and port 80 for the named URL when it is free)
+ *   - rejects requests whose Host header is not localhost/127.0.0.1 or exactly
+ *     workitem.localhost (DNS rebinding)
  *   - every /api call needs the connect token that is injected into index.html;
  *     other sites cannot read that page, so they cannot call the API. The token
  *     persists across restarts (hub.js, connect-session.json) so open tabs keep working
@@ -21,9 +22,12 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const net = require("net");
 const { getProject } = require("../../utils/registry");
+const { NAMED_HOST } = require("../../utils/connect-url");
 
 const APP = "workitem-connect";
+const ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]", NAMED_HOST];
 const CLIENT_DIR = path.join(__dirname, "..", "client");
 const VERSION_FILE = path.join(__dirname, "..", "..", "commands", "version.js");
 
@@ -59,6 +63,8 @@ const MIME = {
  * createServer({ token }) — `token` is the persisted connect token (hub.js); a random
  * one is made when none is given (tests). `info.lifecycle` is set by hub.js once the
  * lifecycle exists: /healthz and the presence `hello` report its state.
+ * `httpServer` is a second, not yet listening server for the named URL's port; it
+ * shares the request handler, so token, activity and watchers are the same.
  */
 function createServer({ token = crypto.randomBytes(24).toString("hex") } = {}) {
   const info = { startedAt: new Date().toISOString(), port: null, lifecycle: null };
@@ -67,9 +73,9 @@ function createServer({ token = crypto.randomBytes(24).toString("hex") } = {}) {
   const activity = createActivity({ status: lifecycleStatus, onActive: () => info.lifecycle && info.lifecycle.wake() });
   const watcher = createWatcher();
 
-  const server = http.createServer(async (req, res) => {
+  const handler = async (req, res) => {
     const host = String(req.headers.host || "").replace(/:\d+$/, "");
-    if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) {
+    if (!ALLOWED_HOSTS.includes(host)) {
       res.writeHead(403).end("Forbidden host");
       return;
     }
@@ -122,9 +128,9 @@ function createServer({ token = crypto.randomBytes(24).toString("hex") } = {}) {
     }
 
     serveStatic(url.pathname, res, token);
-  });
+  };
 
-  return { server, token, info, activity, watcher };
+  return { server: http.createServer(handler), httpServer: http.createServer(handler), token, info, activity, watcher };
 }
 
 /**
@@ -312,4 +318,36 @@ function listen(server, port, attempts = 20) {
   });
 }
 
-module.exports = { createServer, listen, APP, versionInfo };
+/** True when something accepts connections on this address. */
+function answers(host, port, timeout = 500) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host, port });
+    const done = (v) => {
+      socket.destroy();
+      resolve(v);
+    };
+    socket.setTimeout(timeout, () => done(false));
+    socket.on("connect", () => done(true));
+    socket.on("error", () => done(false));
+  });
+}
+
+/**
+ * Listen on exactly this port or not at all: { port, reason }, never throws.
+ * Connects first, because an OS may allow a bind to 127.0.0.1 while another server
+ * holds the port on all addresses — we would then take over its local traffic.
+ */
+async function listenIfFree(server, port) {
+  const busy = await Promise.all([answers("127.0.0.1", port), answers("::1", port)]);
+  if (busy.includes(true)) return { port: null, reason: "in-use" };
+  return new Promise((resolve) => {
+    const onError = (e) => resolve({ port: null, reason: { EADDRINUSE: "in-use", EACCES: "denied" }[e.code] || e.code || e.message });
+    server.once("error", onError);
+    server.listen(port, "127.0.0.1", () => {
+      server.removeListener("error", onError);
+      resolve({ port, reason: null });
+    });
+  });
+}
+
+module.exports = { createServer, listen, listenIfFree, APP, versionInfo };

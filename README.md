@@ -2,7 +2,7 @@
 
 A Claude Code skill (`/workitem`) for planning, tracking and implementing features, tasks and bugs with guardrails. This repo holds the released versions only; each version is one commit, tagged `vX.Y.Z`, and the tag `latest` points at the newest.
 
-**Latest: v1.10.0** (2026-12-23)
+**Latest: v1.11.0** (2026-12-23)
 
 ## Install
 
@@ -15,7 +15,7 @@ node workitem-install/install.js
 
 The installer puts the skill in `~/.claude/skills/workitem/` and keeps the version it replaces in `~/.workitem/previous-install/`. The `workitem-install` folder can be deleted afterwards. Open a new Claude Code session and run `/workitem --version`. Then, in a project: `/workitem --init`.
 
-- **A specific version:** use its tag, e.g. `--branch v1.10.0`.
+- **A specific version:** use its tag, e.g. `--branch v1.11.0`.
 - **See what would change first:** `node workitem-install/install.js --dry-run`
 - **Go back one version:** `node ~/.claude/skills/workitem/scripts/install.js --restore`
 - **Upgrade:** in Claude Code, `/workitem --update` (`--update --check` shows what is new first). Or delete the `workitem-install` folder and run the two commands again.
@@ -23,11 +23,25 @@ The installer puts the skill in `~/.claude/skills/workitem/` and keeps the versi
 
 The installed `~/.claude/skills/workitem/release.json` records the version, the commit it was built from and where it was installed from.
 
+## Open the portal by name
+
+`/workitem --connect` opens the web portal at `http://workitem.localhost/`. While the server runs you can type that address in any tab. `http://localhost:<port>/` keeps working too; `/workitem --connect --list` shows both.
+
+| Problem | What to do |
+| --- | --- |
+| Port 80 is busy or not allowed | Use `http://workitem.localhost:<port>/`. `/workitem --connect --list` says why port 80 is not used and how to fix it |
+| Another local server needs port 80 | `/workitem --connect --port80 off`, then restart the server (`/workitem --connect --stop`, then `/workitem --connect`) |
+| Nothing answers at the address | The server has stopped; a URL can't start it. Run `/workitem --connect` |
+| The browser can't find `workitem.localhost` | `/workitem --connect --hosts add` adds it to the system hosts file. This needs admin rights: without them it changes nothing and shows the command to run in an administrator terminal (Windows) or with `sudo`. `--hosts remove` undoes it |
+
+The browser treats the new address as a separate site: open tabs, unsent drafts and the theme on `localhost:<port>` don't carry over.
+
 ## Releases
 
 | Version | Date | Notes |
 | --- | --- | --- |
-| **v1.10.0** (latest) | 2026-12-23 | Connect server lifetime and page resilience: with no page open the server hibernates (releases file watchers and caches, same token, wakes on the next page or API call) and stops only after a long idle (preset 8h, 0 = never) outside an optional daily keep-alive window; the values are a shipped preset plus your own sparse config, set with --connect --keep-alive, --idle-stop, --hibernate-after or --lifetime-reset, or in Settings ⚙ › Server lifetime; the token and port persist across restarts and --connect --reset-token rotates the token; --connect --list shows the server state and the source of each value (WI#020); the page reconnects by itself without a reload (it reloads only for a new token), unsent text in chat boxes and the new-plan and new-Lab forms is saved in the browser and restored after a refresh, and --connect reuses the tab already open for a project (WI#021) |
+| **v1.11.0** (latest) | 2026-12-23 | The portal opens by name at http://workitem.localhost/. The connect server also listens on 127.0.0.1:80 when it is free; otherwise the name works with the port, and localhost:<port> always works. --connect --port80 <on\|off> controls port 80, --connect --hosts <add\|remove\|status> manages an optional hosts file entry, and --connect --list says why port 80 is not used. Open tabs, unsent drafts and the theme on localhost:<port> don't carry over to the new address (WI#022). |
+| v1.10.0 | 2026-12-23 | Connect server lifetime and page resilience: with no page open the server hibernates (releases file watchers and caches, same token, wakes on the next page or API call) and stops only after a long idle (preset 8h, 0 = never) outside an optional daily keep-alive window; the values are a shipped preset plus your own sparse config, set with --connect --keep-alive, --idle-stop, --hibernate-after or --lifetime-reset, or in Settings ⚙ › Server lifetime; the token and port persist across restarts and --connect --reset-token rotates the token; --connect --list shows the server state and the source of each value (WI#020); the page reconnects by itself without a reload (it reloads only for a new token), unsent text in chat boxes and the new-plan and new-Lab forms is saved in the browser and restored after a refresh, and --connect reuses the tab already open for a project (WI#021) |
 | v1.9.0 | 2026-12-23 | Connect UI: click-to-copy on every code block and quote (WI rich and document views, docs, guide, plan drafts, KB Lab, all chats) and "Copy message" on chat messages (WI#012); collapsible left nav with an icon on every link — the toggle or [ collapses it to an icon rail (saved per browser, applied before first paint, labels kept for screen readers), and below 900px it is always the rail with the full nav as an overlay (WI#013) |
 | v1.8.1 | 2026-12-22 | Fixes: --lint <file path> lints that file (inside or outside .workitems/); --project <name> is remembered in a monorepo (.workitems/active-project.json, git-ignored) and used by every per-project command; status.json no longer shows as modified after --commit or --status --refresh (the entry goes into the same commit, an unchanged entry keeps updatedAt); --commit messages always say WI#NNN; the help screen lists --work, --work --done and --unguard; the linter reports invalid or missing kind/priority values and items without an anchor line, and --fix adds the missing anchor (WI#010) |
 | v1.8.0 | 2026-12-21 | Upgrade existing WIs: workitem --upgrade moves every v1.0.0 WI to the v1.1.0 identity header (WI#NNN, the owner line from the ledger, version 1.1.0) after syncing the ledger; --upgrade --dry-run lists every change first; already-v1.1.0 files are skipped, every upgraded file is linted, and the upgrade is one .workitems commit (roll back with its git; the ledger keeps its own commit); --version and --init point out v1.0.0 files |

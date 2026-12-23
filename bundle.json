@@ -1,10 +1,10 @@
 {
   "name": "workitem",
-  "version": "1.10.0",
-  "commit": "f1d4bd66f911aae928614d7e11fad2148ef0ca1a",
-  "builtAt": "2026-12-23T11:02:54.282Z",
+  "version": "1.11.0",
+  "commit": "2487b3afc29ae193243622cccbf35d19f0741c84",
+  "builtAt": "2026-12-23T13:03:06.724Z",
   "date": "2026-12-23",
-  "notes": "Connect server lifetime and page resilience: with no page open the server hibernates (releases file watchers and caches, same token, wakes on the next page or API call) and stops only after a long idle (preset 8h, 0 = never) outside an optional daily keep-alive window; the values are a shipped preset plus your own sparse config, set with --connect --keep-alive, --idle-stop, --hibernate-after or --lifetime-reset, or in Settings ⚙ › Server lifetime; the token and port persist across restarts and --connect --reset-token rotates the token; --connect --list shows the server state and the source of each value (WI#020); the page reconnects by itself without a reload (it reloads only for a new token), unsent text in chat boxes and the new-plan and new-Lab forms is saved in the browser and restored after a refresh, and --connect reuses the tab already open for a project (WI#021)",
+  "notes": "The portal opens by name at http://workitem.localhost/. The connect server also listens on 127.0.0.1:80 when it is free; otherwise the name works with the port, and localhost:<port> always works. --connect --port80 <on|off> controls port 80, --connect --hosts <add|remove|status> manages an optional hosts file entry, and --connect --list says why port 80 is not used. Open tabs, unsent drafts and the theme on localhost:<port> don't carry over to the new address (WI#022).",
   "files": [
     {
       "path": "SKILL.md",
@@ -12,7 +12,7 @@
     },
     {
       "path": "scripts/cli.js",
-      "sha256": "9aef77621451d8414f496a49c9b97e7f095ac29cca3b1fa1b5ecb71ec07bfb25"
+      "sha256": "f3636ba55aac128060286488b5d9087b26bc966771d2a94cefdc1120c1654780"
     },
     {
       "path": "scripts/commands/commit.js",
@@ -20,7 +20,7 @@
     },
     {
       "path": "scripts/commands/connect.js",
-      "sha256": "6eeb00d72a74ff1da4cd1537533a406e47dc55b154e95bf058508bde03752623"
+      "sha256": "e8eb732abb626512245d696f93b70160710a721390f0591b7e170b8df769e594"
     },
     {
       "path": "scripts/commands/doc.js",
@@ -72,7 +72,7 @@
     },
     {
       "path": "scripts/commands/version.js",
-      "sha256": "8a8b156017812294040ef5e0395718cd0181a1ed2d358534748c3c90c4a929db"
+      "sha256": "e30f461e89e88561c94799a3d6234e83f85fdea31d0933ce3169da047e4312d0"
     },
     {
       "path": "scripts/connect/client/app.js",
@@ -248,11 +248,11 @@
     },
     {
       "path": "scripts/connect/server/hub.js",
-      "sha256": "79dc053916af88955bac192745ae0fb7adcb592c0197547b2cf07a21b44dda54"
+      "sha256": "4df03fcc27382a6d8ca123ccee1ffcc02c0b38d5b5b517e3eb787a86f3d23c1d"
     },
     {
       "path": "scripts/connect/server/index.js",
-      "sha256": "149a961df74cd1acb5ea3670ba4160699114fd3e0d4d673930b6f477f0b6db6e"
+      "sha256": "1c5a389475776c71dfd4eb863c32192b33658bdd14a405f6663fcf63ce64ef65"
     },
     {
       "path": "scripts/connect/server/lab.js",
@@ -312,7 +312,7 @@
     },
     {
       "path": "scripts/skill/workitem.md",
-      "sha256": "dbad44c20d5f68837d0b82883fa671531d965d6a66b2416832a7fcbe8ea1a866"
+      "sha256": "cf34daab01c428ff39197e85ba4ef18b8ece10d91abe712305c5aac973f0d1cc"
     },
     {
       "path": "scripts/templates/v1.0.0/example.md",
@@ -352,11 +352,19 @@
     },
     {
       "path": "scripts/utils/connect-settings.js",
-      "sha256": "dd813e9464c2b59e198226658532814f041f880f78daa3d763d47bdce4012054"
+      "sha256": "7190c16afcd89a366a552c80dd2128656f4df3d43dc0b395f6787170652ab581"
+    },
+    {
+      "path": "scripts/utils/connect-url.js",
+      "sha256": "da4a53189372b2aefdbe9d6e8d35e573ec2cf409973e7d8ab776f213dee836c2"
     },
     {
       "path": "scripts/utils/guard.js",
       "sha256": "4995767b4e7d95bf228f12af26ffc99a8264dee981ccd73b18acb65d5175799f"
+    },
+    {
+      "path": "scripts/utils/hosts-file.js",
+      "sha256": "c9477d0384a94fd5f4ac30721bf647431c0791b9f600200bbec3b84459df6677"
     },
     {
       "path": "scripts/utils/identity.js",
@@ -368,7 +376,7 @@
     },
     {
       "path": "scripts/utils/registry.js",
-      "sha256": "8d93c80ee8911a61ec7c47c44619413bd5c91a36f56e78e0b14eb8215c289c27"
+      "sha256": "1ec5dfbbb17813a686f29d2085496a06b98854550328aa060ec179a43fab10e9"
     },
     {
       "path": "scripts/utils/resolve.js",
