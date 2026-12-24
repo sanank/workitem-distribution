@@ -325,14 +325,44 @@ mark { background: var(--accent-wash); color: var(--text); border-radius: 3px; p
 .chain .arrow { color: var(--muted); }
 
 /* --- Chat --- */
-.chat { display: flex; flex-direction: column; height: calc(100vh - 53px - 72px); max-width: 920px; }
+.chat { display: flex; flex-direction: column; height: calc(100vh - 53px - 100px); max-width: 920px; }
 .chat .messages { flex: 1; overflow-y: auto; padding-right: 6px; }
 .msg { margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
 .msg.user { background: var(--surface-2); margin-left: 15%; }
 .msg .who { font-size: 12px; color: var(--muted); margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
 .msg .tool { font-size: 12px; color: var(--muted); font-family: var(--mono); }
 .chat form { display: flex; gap: 8px; padding-top: 10px; }
-.chat textarea { flex: 1; resize: vertical; min-height: 44px; max-height: 200px; }
+.chat .composer { flex: 1; min-width: 0; }
+.chat textarea { display: block; width: 100%; resize: vertical; min-height: 44px; max-height: 200px; }
+.composer-chips, .composer-toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.composer-chips:empty, .composer-toolbar:empty { display: none; }
+.composer-toolbar { align-items: center; }
+.chat form > .btn { align-self: flex-start; min-height: 44px; }
+.plan-new .composer { margin-bottom: 12px; }
+.composer-toolbar .btn svg { vertical-align: -2px; }
+.composer.dropping { outline: 2px dashed var(--accent); outline-offset: 4px; border-radius: 6px; }
+.link-row { display: inline-flex; align-items: center; gap: 8px; flex: 1; min-width: 220px; }
+.link-row[hidden] { display: none; }
+.link-row input { flex: 1; min-width: 0; max-width: 420px; padding: 3px 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 12.5px; }
+.chip svg { flex: none; }
+.chip img { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; }
+.chip.failed { border-color: currentColor; }
+.chip-name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-remove { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -2px -6px -2px 0; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text-2); cursor: pointer; }
+.chip-remove:hover { background: var(--surface-2); }
+.mention-list { position: fixed; z-index: 40; width: min(460px, calc(100vw - 16px)); overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28); font-size: 13px; }
+.mention-group { padding: 6px 8px 2px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.mention-option { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.mention-option > * { flex: none; }
+.mention-option .mention-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mention-option .muted { max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.mention-option[aria-selected="true"] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+.mention { padding: 0 5px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); white-space: nowrap; }
+.mention svg { vertical-align: -2px; margin-right: 3px; }
+.msg-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.msg-attachments .thumb img { display: block; max-width: 180px; max-height: 120px; border: 1px solid var(--border); border-radius: 6px; }
+.asset-image { display: block; max-width: 100%; max-height: 480px; margin: 6px 0; border: 1px solid var(--border); border-radius: 6px; }
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .suggestions button { font-size: 12.5px; }
 

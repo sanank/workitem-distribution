@@ -653,15 +653,28 @@ Built from the WI format itself (the linter's parsers, `connect/server/wi-struct
 - **Live refresh:** while a page for a project is open, the server watches that project's `.workitems/` (changes inside `.git/` are ignored) and pushes `changed` on the page's presence stream (debounced). The page re-renders in place, keeping scroll position and expanded sections. Chat, search and pages where you are typing show an **Updated — refresh** button instead. **↻** (or `r`) refreshes by hand.
 - **Settings (⚙, per browser):** editor for "Open in editor" and project-file links — VS Code, VS Code Insiders, Cursor, Windsurf, Zed, JetBrains, or *copy the path*; live refresh on/off; collapse the left navigation on/off.
 - **Left navigation:** every link has an icon. The toggle at the bottom of the nav (or `[`) collapses it to an icon rail (labels become tooltips and stay readable by screen readers) and expands it again; the choice is kept per browser and applied before first paint. Below 900px wide the nav is always the rail, and the toggle opens the full nav as an overlay that closes on a link click, Esc or a click outside (not saved).
-- **Keyboard (`?` lists them):** `/` search · `g o` overview · `g w` workitems · `g d` docs · `g p` graph · `g t` tokens · `g a` ask · `g h` home · `g g` guide · `r` refresh · `[` collapse/expand the left nav · `Esc` close a dialog or the nav overlay.
+- **Keyboard (`?` lists them):** `/` search · `g o` overview · `g w` workitems · `g d` docs · `g p` graph · `g t` tokens · `g a` ask · `g h` home · `g g` guide · `r` refresh · `[` collapse/expand the left nav · `Esc` close a dialog or the nav overlay. In the `@` mention picker: `↑`/`↓` move · `Enter` or `Tab` pick · `Esc` close; `Enter` doesn't send while the picker is open.
 - **Docs "Mentioned in":** WIs whose text mentions the doc's slug, title or package name as a whole word (case-insensitive).
 - **Unsent text autosave** (`connect/client/lib/drafts.js`): every chat box (Ask, project chat, planning and Lab conversations) and the new-plan description and new-Lab brief are saved while you type (500 ms debounce, and when the tab is hidden or closed) under a stable key `connect-draft:<projId|home>:<view>:<field>[:<session id>]`. After a refresh the text comes back into an empty field with "Restored unsent text · Discard" (a prefilled "Ask about this" question wins). A draft is cleared once the server accepts the message (or the plan/Lab session is created); if a send fails, the text goes back into the box. Drafts older than 7 days are pruned; text over 100 KB is not saved.
+- **Message composer** (`connect/client/lib/composer.js`): the input of every chat box and of the new-plan description. In a chat, Enter sends and Shift+Enter adds a new line; in the plan description Enter adds a new line and the button submits. Attachments and mentions plug into it (next section).
 - **One tab per project:** `--connect` opens the page with `&launch=<nonce>`. The new tab asks on `BroadcastChannel("workitem-connect")` for a tab with the same project (or the home page); an open tab answers within 500 ms, reconnects its presence, flashes its title and focuses itself where the browser allows, and the new tab closes itself. If the browser refuses to close it, it shows "Already open in another tab" with **Use this tab instead**. With no answer the new tab drops `launch` from its URL and carries on (`connect/client/lib/handoff.js`).
+
+### Copy, navigation, attachments and mentions
+
+| Feature | Where | State |
+| --- | --- | --- |
+| **Click to copy** | A copy button on every rendered code block and outermost quote: chats, WI rich and document views, docs, guide, plan drafts, KB Lab. "Copy message" on chat messages copies the markdown source | available |
+| **Collapsible navigation** | The left nav of the project and home pages, with an icon per link ([Live refresh, settings, shortcuts](#live-refresh-settings-shortcuts)) | available |
+| **Attachments** | Project chat, tool chat, plan chat and the new-plan description: files (Attach button, paste a screenshot, drag and drop) and `http(s)` links, shown as removable chips. The agent gets the files' paths and reads them; links are references only, it has no web access | available |
+| **`@` mentions** | The same inputs: `@` opens a picker of registered projects, this project's WIs and its docs; `@<project>/` lists that project's WIs and docs. Tokens: `@WI#NNN`, `@doc:<slug>`, `@project:<projId>`, `@<projId>/WI#NNN`, `@<projId>/doc:<slug>` (project numbers; typed by hand works too; not inside code). The server gives the agent the paths, and read access to another project's `.workitems/` (never its code) for that turn; a planning session keeps it. Sent mentions show as links | available |
+
+Files are uploaded as soon as they are added (on the new-plan form: when planning starts).
 
 ### Planning (`#/plan`)
 Plan a new WI with the agent in the page: **Plan → Debate → Draft → Review → Confirm**.
 
 - **Start:** title (optional) and task description. The description is sent as the first message and kept verbatim for `Annexure/Task Description`.
+- **Attachments:** files and links added to the description or the chat are listed in the draft's `Annexure/Attachments`, never merged into the verbatim Task Description. Confirm copies the files a draft links to into `[yyyymmdd]/NNN_assets/`, rewrites the links and commits them with the WI; *Discard* deletes them.
 - **Debate:** the agent offers approaches as a `wi-options` block (cards with pros/cons and a recommendation) and quick questions as `wi-question` blocks (buttons). A click is sent as the user's reply. Only the latest unanswered block is clickable.
 - **Draft:** *Draft now* asks the agent to write `D1.md`, `D2.md`… (split by size limits). The right-hand panel shows each draft in the rich or document view, updated live as the agent writes, with lint results. The linter's safe auto-fixes run before linting; *Ask the agent to fix* sends remaining errors back.
 - **Confirm:** enabled when every draft lints clean. The server — not the agent — assigns WI numbers (never at or below an existing WI file), rewrites placeholder ids `#9001…`/`WI#9001…` and the date, writes `[yyyymmdd]/NNN_title.md`, applies lint fixes, adds a Logs row, updates `status.json`, links the WIs to the current branch (unless restricted) and commits them (with `.workitems/.gitignore`) to the `.workitems/` repo.
@@ -685,7 +698,8 @@ Usage is counted once per API response (transcripts repeat a response across lin
 - Every `/api` call needs the connect token injected into the page; other sites cannot read the page, so they cannot call the API.
 - The token **persists** in `~/.workitem/connect-session.json` (user-only permissions, same trust level as `projects.json`) with the last port, so a restart keeps open tabs working. This does not widen exposure: the server still binds to 127.0.0.1 and checks `Host`. `--connect --reset-token` revokes it: a new token, a running server restarts on the same port, open pages reload once. `--connect --stop` keeps it.
 - Project routes need `?projId=`; unknown ids get 404, moved/deleted projects 410.
-- Read-only: no endpoint writes to `.workitems/` or the project.
+- Read-only: no endpoint writes to `.workitems/` or the project, except planning (its session folder, and the WI files on Confirm) and the KB Lab.
+- **Attachment uploads** are the only routes that store a user's files: `POST /api/plan/:id/attachments`, `POST /api/chat/attachments` and `POST /api/tool/chat/attachments` (`DELETE …/:attId` removes one that wasn't sent, `GET …/:attId` shows one). Plan uploads go to `.workitems/drafts/<session>/attachments/`; chat uploads to `~/.workitem/attachments/<projId or "tool">/<chatKey>/`, never into the project, deleted by "New chat" and pruned after 7 days. Limits: 10 MB per file, 10 files and 25 MB per message, and an allow-list of image, text, data and source types. They need the same token, `Host` and project checks as every route. Files are sent back with `nosniff`; only images are shown in the page, everything else is a download. `GET /api/workitems/:id/assets/:file` serves only names that the WI's `NNN_assets/` folder lists.
 - Unsent-text drafts stay in the browser's `localStorage` — never sent to the server — and are pruned after 7 days.
 
 ### Code layout
@@ -701,11 +715,13 @@ connect/
 │   ├── data.js        # read-only views over .workitems/
 │   ├── tokens.js      # transcript parsing
 │   ├── chat.js        # claude -p bridge (server-sent events); project chat and tool chat
+│   ├── attachments.js # uploads for the chats and planning: limits, storage, prompt block
+│   ├── mentions.js    # @ mentions: picker search, tokens → file paths for the agent
 │   ├── wi-structure.js # WI file → structured data for the rich view
 │   └── tool.js        # the tool itself: version, command reference, guide, tool-chat settings
 └── client/            # native ES modules, no build step
     ├── index.html, styles.css, app.js (hash router)
-    ├── lib/           # api, dom helpers (copy, editor links), markdown + diff, charts, chat panel
+    ├── lib/           # api, dom helpers (copy, editor links), markdown + diff, charts, chat panel, composer + attachments + mentions
     └── views/         # one module per page
 ```
 Run state (pid, port) is kept in the global workitem home, not in `.workitems/`. Registry helpers: `utils/registry.js`.

@@ -114,7 +114,7 @@ function createServer({ token = crypto.randomBytes(24).toString("hex") } = {}) {
             if (!p.available) return json(res, 410, { error: `Project '${p.name}' is no longer at ${p.projectRoot}. Run workitem --init in its new location.` });
             ctx = { id: p.id, name: p.name, projectRoot: p.projectRoot, wiRoot: p.wiRoot };
           }
-          const body = req.method === "POST" ? await readBody(req) : null;
+          const body = req.method === "POST" && !r.raw ? await readBody(req) : null; // raw: the handler reads the request
           const out = await r.handler({ ctx, params: m.slice(1).map(decodeURIComponent), query: url.searchParams, body, req, res });
           if (out === undefined) return; // handler streamed its own response
           if (out === null) return json(res, 404, { error: "Not found" });

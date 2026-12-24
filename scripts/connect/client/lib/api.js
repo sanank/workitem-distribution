@@ -150,6 +150,45 @@ export async function post(path, body) {
   return data;
 }
 
+/** DELETE and return the JSON answer. */
+export async function remove(path) {
+  const res = await fetch(withProject(path), { method: "DELETE", headers: { "X-Connect-Token": TOKEN } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+  return data;
+}
+
+/** GET a file. Images and downloads need the token too, so they can't be plain URLs. */
+export async function fetchBlob(path) {
+  const res = await fetch(withProject(path), { headers: { "X-Connect-Token": TOKEN } });
+  if (!res.ok) throw new Error(res.status === 404 ? "This file no longer exists" : `${res.status} ${res.statusText}`);
+  return res.blob();
+}
+
+/** POST a file as the raw body. onProgress(0–100): fetch can't report that, so this is an XHR. */
+export function upload(path, file, onProgress, signal) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", withProject(path));
+    xhr.setRequestHeader("X-Connect-Token", TOKEN);
+    xhr.setRequestHeader("X-Filename", encodeURIComponent(file.name));
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
+    xhr.onload = () => {
+      if (xhr.status === 401 && reloadForNewToken()) return;
+      let data = {};
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {}
+      if (xhr.status === 201) resolve(data);
+      else reject(new Error(data.error || `Upload failed (${xhr.status})`));
+    };
+    xhr.onerror = () => reject(new Error("Upload failed: no answer from the server"));
+    xhr.onabort = () => reject(new Error("Upload stopped"));
+    if (signal) signal.addEventListener("abort", () => xhr.abort());
+    xhr.send(file);
+  });
+}
+
 /**
  * POST and read a server-sent-event stream.
  * onEvent(name, data) is called for each event.

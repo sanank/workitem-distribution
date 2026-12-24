@@ -1,10 +1,10 @@
 {
   "name": "workitem",
-  "version": "1.11.1",
-  "commit": "58637efd14340a56f689c4f952faafd0a6ce8261",
-  "builtAt": "2026-12-24T08:38:09.925Z",
+  "version": "1.12.0",
+  "commit": "bbf441d187d184576c58ed5bdd9b16d07af1a29d",
+  "builtAt": "2026-12-24T10:14:32.006Z",
   "date": "2026-12-24",
-  "notes": "--team, --me and --user <name> work before the WI number for every command that takes one (--commit --team WI#042), as well as before the command or after the number; a number placed before the command is refused with the order to use (WI#027)",
+  "notes": "Connect chats and planning: attach files and http(s) links in the project chat, tool chat, plan chat and the new-plan description, with a button, by pasting a screenshot or by drag and drop. The agent reads the files, links are references only, and Confirm copies the files a draft links to into NNN_assets/ next to the WI, where the rich view shows images inline (WI#014). Type @ to mention projects, WIs and docs, also of another project, whose .workitems/ (never its code) the agent can then read (WI#015). All message boxes share one composer, and the chat box has the focus when a chat page opens (WI#011)",
   "files": [
     {
       "path": "SKILL.md",
@@ -72,11 +72,11 @@
     },
     {
       "path": "scripts/commands/version.js",
-      "sha256": "657e820219588433cadac4b0f286a4a3b801d09c93623327502f742343b973c9"
+      "sha256": "0e9d4a5a3aeb25a5c75c76158b447c118ed89fac3e8790de89919bcf5c54d17a"
     },
     {
       "path": "scripts/connect/client/app.js",
-      "sha256": "9b2034105f0fe4e8fd5fb157bc6dd4347b6604b5cd31de8d2f27d7f2d3724ec7"
+      "sha256": "d23d88f073e3063e324ee657c299807dcad0cb2c5b7a37dcc8ac1798ef56931d"
     },
     {
       "path": "scripts/connect/client/favicon.ico",
@@ -88,7 +88,11 @@
     },
     {
       "path": "scripts/connect/client/lib/api.js",
-      "sha256": "21c45dd75747486df354f69f1e021f9439e4ace30800042ac122ee9b36974c37"
+      "sha256": "9a25b43a68358deade74e22f29edfd5c9434715237c4456f2751fd18b91956eb"
+    },
+    {
+      "path": "scripts/connect/client/lib/attachments.js",
+      "sha256": "6aa9701bb84b016f70090a1a36f8dc6e2de2b3dd33e901beb8d5e241f5d1c538"
     },
     {
       "path": "scripts/connect/client/lib/charts.js",
@@ -96,7 +100,11 @@
     },
     {
       "path": "scripts/connect/client/lib/chatpanel.js",
-      "sha256": "7ef872e8bb26d9b918a13ffad721148a325a1b9e42585f1a84f577d0b2bae937"
+      "sha256": "31562dc9239843c0df22ac48c261446a3d91a91acef51becacde06d3ade59283"
+    },
+    {
+      "path": "scripts/connect/client/lib/composer.js",
+      "sha256": "590673c77148f3b0d4f9a5ee74b1defb41c20b9943c9fd47ddcfaaa34584be08"
     },
     {
       "path": "scripts/connect/client/lib/copy.js",
@@ -104,7 +112,7 @@
     },
     {
       "path": "scripts/connect/client/lib/dom.js",
-      "sha256": "e533e0b56850b8b227f7f52b36ad81323753d0821f8c5a659bd785bd08693bff"
+      "sha256": "51cbdd10dc2a66200641316cdf241a5c3031df74bf23e851a642df2efc009eb9"
     },
     {
       "path": "scripts/connect/client/lib/drafts.js",
@@ -116,7 +124,7 @@
     },
     {
       "path": "scripts/connect/client/lib/icons.js",
-      "sha256": "d13d2656be9a5659062a2a77c374ea050fd3b3d3600a4f167db67061a663afc5"
+      "sha256": "18857666448d99d53a912ad823e14a3c5b9cf621826406c03d4d929eb5515de1"
     },
     {
       "path": "scripts/connect/client/lib/lifetime.js",
@@ -124,7 +132,11 @@
     },
     {
       "path": "scripts/connect/client/lib/markdown.js",
-      "sha256": "a0b6d18efd02d56ac6b84ed0980b314980767c91794f71b63abeae10922de4fe"
+      "sha256": "6cd7f0cdba777433710f79f0894f2b74d6e8afb55058416a611a1dc74af36627"
+    },
+    {
+      "path": "scripts/connect/client/lib/mentions.js",
+      "sha256": "a478b5c2de014d8b3e98979d4820685abcc586baf78eee2d66a032c3b6260cce"
     },
     {
       "path": "scripts/connect/client/lib/nav.js",
@@ -176,15 +188,15 @@
     },
     {
       "path": "scripts/connect/client/styles.css",
-      "sha256": "1ea1c615fc4330e8420395a347fc6e3755cceeed95dd9551d222d663338040fd"
+      "sha256": "1063756726facc70ebe7913b68a9b49c40ed6c83cfdc1080f8e95291550d936f"
     },
     {
       "path": "scripts/connect/client/views/ask.js",
-      "sha256": "114382137b3c9a228a0fc807e4f34af7b2f198418feb3d2320a199c03a380804"
+      "sha256": "efd85e160f2b1f54bb7a0f3c922e08ae79175465bbf13b6b554f7f9c7262a66e"
     },
     {
       "path": "scripts/connect/client/views/chat.js",
-      "sha256": "5063c149b9c89ab063788eabe978ede760762aa9c78cbe4d9ba0ff84a28fc5c0"
+      "sha256": "f5c618a4f77ec3bc9df116310701180cbd6ea8642e959d022df9291db54bfe1f"
     },
     {
       "path": "scripts/connect/client/views/doc.js",
@@ -216,7 +228,7 @@
     },
     {
       "path": "scripts/connect/client/views/plan.js",
-      "sha256": "8377816ff174fdc6c6356d6d4e88691d859b38dfbbdf37a703c767967526424e"
+      "sha256": "e9eeb952f6e14cf1bd5e1cbadccdd5817392206b6ff2967168d45ab14b3a01a0"
     },
     {
       "path": "scripts/connect/client/views/search.js",
@@ -228,11 +240,15 @@
     },
     {
       "path": "scripts/connect/client/views/workitem.js",
-      "sha256": "c287f2902c211df55dff1cdef6815a6353fee9e7f7195efd2fac154d54aeb356"
+      "sha256": "7b3aae990540cd48e529d408ae89baabcd76dc922727a235cf86bdc5c30ed125"
     },
     {
       "path": "scripts/connect/client/views/workitems.js",
       "sha256": "c3c9daf3765dcc62641afec7b0e665ebf33af75068de93ae495b3c3f6495885d"
+    },
+    {
+      "path": "scripts/connect/server/attachments.js",
+      "sha256": "5b04598329f537b673eb93678c2a16416a8fdd9d0d79ae888ce4058faf5bab7e"
     },
     {
       "path": "scripts/connect/server/chat.js",
@@ -244,15 +260,15 @@
     },
     {
       "path": "scripts/connect/server/data.js",
-      "sha256": "922995d34531712fd003daea76c67d41d8f772ddfb18efa5724d620cfe506f58"
+      "sha256": "ff2a6a5021e909f228efcda1bd980780db06c3a708edacd92aa7febc80b3da9f"
     },
     {
       "path": "scripts/connect/server/hub.js",
-      "sha256": "4df03fcc27382a6d8ca123ccee1ffcc02c0b38d5b5b517e3eb787a86f3d23c1d"
+      "sha256": "bfb090ff1ece07d8f6ae078931019f0f991180d40ef3d23149cd32ac29f0ba9a"
     },
     {
       "path": "scripts/connect/server/index.js",
-      "sha256": "1c5a389475776c71dfd4eb863c32192b33658bdd14a405f6663fcf63ce64ef65"
+      "sha256": "a96a0820df541a73d807475996563483fc60c6ac385a953b0798c61f0b915fb9"
     },
     {
       "path": "scripts/connect/server/lab.js",
@@ -267,12 +283,16 @@
       "sha256": "da2e9e28e2a76d7d0c0cb0526c271d27080cc595b027c164fea4ce322b27b26e"
     },
     {
+      "path": "scripts/connect/server/mentions.js",
+      "sha256": "e72de8c58c213f6cc3cca043c390ff8e1e00afb868389d2cfaeddc9274b0a18b"
+    },
+    {
       "path": "scripts/connect/server/plan.js",
-      "sha256": "81a6f284913a86789869ae88834a7325c50602ebe239fc14494952e1cf1dfe3a"
+      "sha256": "48ec98aa0ebb778e8e4e1a6b340e9bfcaaff1ee416842021154ab896fe794e90"
     },
     {
       "path": "scripts/connect/server/routes.js",
-      "sha256": "f0fdb1657d64ba0fb593dc9692d2b1f96d226eb6b97f31e93ebfe549e5b1a522"
+      "sha256": "07d10389098bbd82069cb3f51f9f22794dc7af4e3b01cbb30c0fe639b7ad72c2"
     },
     {
       "path": "scripts/connect/server/session-store.js",
@@ -296,7 +316,7 @@
     },
     {
       "path": "scripts/lint/v1.0.0/linter.js",
-      "sha256": "1c67cdb710187b4d733c8cd6976a3961c8945c5ff31c13867956fc0aea45bdab"
+      "sha256": "c71d682e592e4cc8cc14a2b693e3a0159e234ce0a1c58f0cf89aa9dc6893f0e8"
     },
     {
       "path": "scripts/scanner/project-scanner.js",
@@ -312,7 +332,7 @@
     },
     {
       "path": "scripts/skill/workitem.md",
-      "sha256": "d2aedabd9f7eb721d4133bf2f73b5f11a4e693fdda7f02bbf006a984f59a6d72"
+      "sha256": "cd8c3f776b0cec2e1b2daf8e25a8b961a269324b54a0ea872c9f6a6ecf705571"
     },
     {
       "path": "scripts/templates/v1.0.0/example.md",

@@ -434,6 +434,7 @@ const SHORTCUTS = [
   ["g g", "Workitem guide"],
   ["r", "Refresh this page"],
   ["[", "Collapse or expand the left navigation"],
+  ["@", "In a message to the agent: mention a project, workitem or doc (↑ ↓ to move, Enter or Tab to pick)"],
   ["?", "Show these shortcuts"],
   ["Esc", "Close a dialog or the navigation overlay"],
 ];

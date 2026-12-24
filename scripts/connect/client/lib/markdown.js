@@ -15,6 +15,8 @@ function safeUrl(url) {
 
 // Set per render: where relative links (project files) resolve.
 let LINK_BASE = null;
+// Set per render: (href) → API route of a WI's or draft's attached file, or null (opts.assetRoute).
+let ASSET_ROUTE = null;
 // Set per render: whether code blocks and quotes get a copy button (opts.copy).
 let COPY = true;
 
@@ -32,6 +34,7 @@ function copyable(inner, label) {
  *   http(s)          → new tab
  *   #/...            → app route
  *   #anchor          → in-page anchor (handled by app.js, so the router is not triggered)
+ *   attached file    → marked for bindAssets() in attachments.js, which shows or downloads it
  *   relative path    → open the project file in the editor chosen in Settings (or copy its path)
  */
 function linkHtml(text, rawUrl) {
@@ -40,6 +43,8 @@ function linkHtml(text, rawUrl) {
   if (url.startsWith("#/")) return `<a href="${esc(url)}">${text}</a>`;
   if (url.startsWith("#")) return `<a href="#" data-anchor="${esc(url.slice(1))}">${text}</a>`;
   if (url === "#") return text;
+  const route = ASSET_ROUTE && ASSET_ROUTE(url);
+  if (route) return `<a href="#" data-asset="${esc(route)}" data-name="${esc(url.split("/").pop().replace(/^[0-9a-f]{8}-/, ""))}">${text}</a>`;
   if (LINK_BASE) {
     const abs = `${LINK_BASE.replace(/[\\/]+$/, "")}/${url.replace(/^\.\//, "")}`.replace(/\\/g, "/");
     const target = editorUrl(abs);
@@ -59,13 +64,13 @@ function inline(text) {
   s = s
     .replace(/&lt;a id=&quot;([\w-]+)&quot;&gt;&lt;\/a&gt;/g, '<a id="$1"></a>')
     .replace(/&amp;nbsp;/g, "&nbsp;")
-    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt) => `<span class="muted">[image: ${alt}]</span>`)
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, u) => ASSET_ROUTE && ASSET_ROUTE(u) ? linkHtml(alt, u) : `<span class="muted">[image: ${alt}]</span>`)
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => linkHtml(t, u))
     .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (_, pre, u) => `${pre}<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`)
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
     .replace(/(^|[\s(])_([^_\s][^_]*)_(?=[\s.,;:)]|$)/g, "$1<em>$2</em>")
-    .replace(/(^|[^\w/#])WI#(\d+)/g, (_, pre, n) => `${pre}<a href="#/wi/${Number(n)}">WI#${n}</a>`);
+    .replace(/(^|[^\w/#@])(@?WI#(\d+))/g, (_, pre, t, n) => `${pre}<a href="#/wi/${Number(n)}">${t}</a>`);
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
 }
 
@@ -75,11 +80,14 @@ function splitRow(line) {
 
 /**
  * opts.linkBase: absolute project root — relative links open that file in the editor.
+ * opts.assetRoute: (href) → API route of an attached file, or null (then call bindAssets on the result).
  * opts.copy: false renders code blocks and quotes without copy buttons (default true).
  */
 export function renderMarkdown(src, opts = {}) {
   const prevBase = LINK_BASE;
   const prevCopy = COPY;
+  const prevAsset = ASSET_ROUTE;
+  ASSET_ROUTE = opts.assetRoute || null;
   if (opts.linkBase !== undefined) LINK_BASE = opts.linkBase;
   COPY = opts.copy !== false;
   try {
@@ -87,6 +95,7 @@ export function renderMarkdown(src, opts = {}) {
   } finally {
     LINK_BASE = prevBase;
     COPY = prevCopy;
+    ASSET_ROUTE = prevAsset;
   }
 }
 

@@ -42,6 +42,15 @@ export function s(tag, attrs, ...children) {
   return el;
 }
 
+/**
+ * An icon as an element, for h(). Give a label only when nothing around it names it.
+ * @param {string} name  key of ICONS (lib/icons.js)
+ * @param {{ label?: string, size?: number, cls?: string }} [opts]
+ */
+export function icon(name, opts) {
+  return h("span", { html: iconSvg(name, opts) }).firstElementChild;
+}
+
 export function fmtInt(n) {
   return Number(n || 0).toLocaleString();
 }

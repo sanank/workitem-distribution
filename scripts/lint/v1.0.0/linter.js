@@ -85,7 +85,7 @@ const SECTION_ORDER = [
 
 // WI-level annexures — describe the whole WI, not a specific item, so they are
 // exempt from the "annexure section <-> `annexure` tag" pairing check.
-const WI_LEVEL_ANNEXURES = new Set(["Annexure/Task Description"]);
+const WI_LEVEL_ANNEXURES = new Set(["Annexure/Task Description", "Annexure/Attachments"]);
 
 function itemLinkedAnnexureNames(sections) {
   return sections

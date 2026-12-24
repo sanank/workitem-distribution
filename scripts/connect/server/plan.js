@@ -4,6 +4,7 @@
  * A planning session lives in <wiRoot>/drafts/<sessionId>/ (git-ignored):
  *   session.json   — title, task description, status, Claude session id, messages, cost
  *   D1.md, D2.md…  — WI drafts the agent writes (placeholder ids #9001, #9002…)
+ *   attachments/   — files the user attached; confirm copies the ones a draft links to
  *
  * The agent runs `claude -p --restricted` INSIDE the session folder:
  *   - it may write only there (Edit(./**)); project code and real WI files are not writable
@@ -28,6 +29,8 @@ const { peekNextId, generateWIFileName, ensureDateFolder, formatDateTime, readRe
 const { commitPaths } = require("../../commands/commit");
 const { chat } = require("./chat");
 const { TOOL_DIR } = require("./tool");
+const attachments = require("./attachments");
+const mentions = require("./mentions");
 const { newSessionId, isSessionId, readJson, writeJsonAtomic, createLock, ensureScratchIgnored } = require("./session-store");
 
 const PLACEHOLDER_BASE = 9001;
@@ -58,6 +61,15 @@ function ensureDraftsRoot(wiRoot) {
 function sessionDir(ctx, id) {
   if (!isSessionId(id)) throw Object.assign(new Error("Bad session id"), { status: 400 });
   return path.join(draftsRoot(ctx.wiRoot), id);
+}
+
+/** A session's attachments folder. write: only while the session is open and the agent isn't working. */
+function attachmentsDir(ctx, id, { write = false } = {}) {
+  const s = readSession(ctx, id);
+  if (!s) throw Object.assign(new Error("Planning session not found"), { status: 404 });
+  if (write && s.status !== "open") throw Object.assign(new Error("This planning session is closed."), { status: 409 });
+  if (write && isBusy(ctx, id)) throw Object.assign(new Error("Wait for the agent to finish, then attach the file."), { status: 409 });
+  return path.join(sessionDir(ctx, id), "attachments");
 }
 
 function readSession(ctx, id) {
@@ -198,6 +210,18 @@ function getSession(ctx, id) {
   };
 }
 
+/** Draft rules for the files and links the user attached in this session (none: no rules). */
+function attachmentRules(s) {
+  const files = s.messages.flatMap((m) => m.attachments || []);
+  const links = [...new Set(s.messages.flatMap((m) => m.links || []))];
+  if (!files.length && !links.length) return [];
+  return [
+    "- The user attached files or links. List them in `## Annexure/Attachments` of the parent/feature WI, right after the Task Description, one per line and exactly like this; add a few words on what each one shows. Never put them in the Task Description, and don't edit the files:",
+    ...files.map((f) => `    - [${f.name}](attachments/${f.id}-${f.name})`),
+    ...links.map((l) => `    - ${l}`),
+  ];
+}
+
 function planningPrompt(ctx, s, dir) {
   const spec = path.join(TOOL_DIR, "skill", "workitem.md");
   const identity = readIdentity();
@@ -238,6 +262,7 @@ function planningPrompt(ctx, s, dir) {
     "- Size limits: 5–7 work-items per WI, 3–5 tasks per work-item, max 3 sub-items per task. Split into several drafts when exceeded.",
     "- Anchors, metadata tags, dependency table, Completion Checks, Logs and Completion Note exactly as in the template/example.",
     "- The FIRST annexure of the parent/feature WI is `## Annexure/Task Description`: the task description below, verbatim, every line prefixed with `> ` (blank lines become `>`). Do not reword it.",
+    ...attachmentRules(s),
     s.title ? `- Title (use verbatim for the parent WI): ${s.title}` : "- No title was given: infer a short title (≤ 8 words).",
     "",
     "## Task description (verbatim)",
@@ -269,15 +294,25 @@ function message(ctx, id, body, res) {
   if (!text) throw Object.assign(new Error("message required"), { status: 400 });
 
   const dir = sessionDir(ctx, id);
-  s.messages.push({ role: "user", text, ts: new Date().toISOString() });
+  const { refs } = mentions.resolve(ctx, { ...body, message: text });
+  const taken = attachments.take(path.join(dir, "attachments"), body);
+  s.messages.push({
+    role: "user",
+    text,
+    ...(taken.attachments.length ? { attachments: taken.attachments.map(attachments.publicView) } : {}),
+    ...(taken.links.length ? { links: taken.links } : {}),
+    ts: new Date().toISOString(),
+  });
+  // Kept, so later turns can still read what was mentioned earlier
+  if (refs.length) s.references = [...new Map([...(s.references || []), ...refs].map((r) => [r.token, r])).values()];
   writeSession(ctx, s);
   setBusy(ctx, id, true);
 
   const reply = { role: "agent", text: "", tools: [], ts: new Date().toISOString() };
-  chat(ctx, { message: text, sessionId: s.claudeSessionId }, res, {
+  chat(ctx, { message: text + attachments.promptBlock(taken) + mentions.promptBlock({ refs }), sessionId: s.claudeSessionId }, res, {
     cwd: dir,
     restricted: true,
-    addDirs: [ctx.projectRoot, ctx.wiRoot, TOOL_DIR],
+    addDirs: [ctx.projectRoot, ctx.wiRoot, TOOL_DIR, ...mentions.dirsOf(ctx, s.references || [])],
     allowedTools: ["Read", "Glob", "Grep", "Edit(./**)"],
     disallowedTools: ["Bash", "PowerShell", "WebFetch", "WebSearch", "Agent", "Task", "NotebookEdit"],
     systemPrompt: planningPrompt(ctx, s, dir),
@@ -334,7 +369,9 @@ function confirm(ctx, id) {
   const created = [];
 
   for (const d of drafts) {
-    const lines = applyNumbers(swap(d.content).split("\n"), d.alloc);
+    const assets = path.join(folderPath, `${pad(d.realId)}_assets`);
+    const content = attachments.moveLinks(d.content, path.join(sessionDir(ctx, id), "attachments"), assets);
+    const lines = applyNumbers(swap(content).split("\n"), d.alloc);
     if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} IST$/.test((lines[1] || "").trim())) lines[1] = formatDateTime();
     const file = path.join(folderPath, generateWIFileName(d.realId, d.title));
     fs.writeFileSync(file, lines.join("\n"));
@@ -348,11 +385,11 @@ function confirm(ctx, id) {
         addToGroup(ctx.wiRoot, d.realId, branch);
       } catch {}
     }
-    created.push({ id: String(d.realId), title: d.title, file: path.relative(ctx.wiRoot, file).replace(/\\/g, "/"), absPath: file });
+    created.push({ id: String(d.realId), title: d.title, file: path.relative(ctx.wiRoot, file).replace(/\\/g, "/"), absPath: file, assets });
   }
 
   const ids = created.map((c) => `WI#${pad(c.id)}`).join(", ");
-  const commit = commitPaths(ctx.wiRoot, [...created.map((c) => c.absPath), path.join(ctx.wiRoot, ".gitignore")], `${ids}: ${created[0].title} (planned in connect)`);
+  const commit = commitPaths(ctx.wiRoot, [...created.flatMap((c) => [c.absPath, c.assets]), path.join(ctx.wiRoot, ".gitignore")], `${ids}: ${created[0].title} (planned in connect)`);
 
   s.status = "confirmed";
   s.confirmed = created.map(({ id, title, file }) => ({ id, title, file }));
@@ -369,4 +406,4 @@ function discard(ctx, id) {
   return { discarded: id };
 }
 
-module.exports = { listSessions, createSession, getSession, message, confirm, discard, ensureDraftsRoot, isBusy };
+module.exports = { attachmentsDir, listSessions, createSession, getSession, message, confirm, discard, ensureDraftsRoot, isBusy };

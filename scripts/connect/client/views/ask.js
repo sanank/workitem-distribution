@@ -5,6 +5,8 @@ import { draftKey } from "../lib/drafts.js";
 export function render(_params, query) {
   return chatPanel({
     endpoint: "/api/tool/chat",
+    attachments: "/api/tool/chat/attachments",
+    mentions: "/api/tool/mentions",
     sessionKey: "connect-session:tool",
     draftKey: draftKey({ projId: null, view: "ask", field: "message" }),
     title: "Ask about Workitem",

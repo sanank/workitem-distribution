@@ -7,9 +7,9 @@
 //   with or without fee is hereby granted, provided that the above copyright notice
 //   and this permission notice appear in all copies.
 //
-// WI#012 added `copy` and `check`, WI#013 the left-nav icons; WI#011 (2.1) adds the rest of the set.
-// Every icon is 24×24, stroked with currentColor and hidden from assistive technology —
-// the button or link that holds it carries the accessible name.
+// Every icon is 24×24 and stroked with currentColor. It is hidden from assistive technology,
+// because the button or link that holds it carries the accessible name; an icon that stands
+// alone gets a `label` instead.
 
 /** Inner SVG markup per icon name. */
 export const ICONS = {
@@ -28,17 +28,25 @@ export const ICONS = {
   ask: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
   collapse: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
   expand: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>',
+  // Settings and the message composer (WI#011)
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  attach: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  at: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
 };
 
 /**
  * SVG markup for an icon, as an HTML string (for renderers that build HTML strings).
  * @param {string} name   key of ICONS
- * @param {{ size?: number, cls?: string }} [opts]
+ * @param {{ size?: number, cls?: string, label?: string }} [opts]  label: accessible name for an icon that stands alone
  * @returns {string}
  */
-export function iconSvg(name, { size = 16, cls = "" } = {}) {
+export function iconSvg(name, { size = 16, cls = "", label = "" } = {}) {
   const body = ICONS[name];
   if (!body) throw new Error(`Unknown icon: ${name}`);
   const klass = `icon icon-${name}${cls ? ` ${cls}` : ""}`;
-  return `<svg class="${klass}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+  const a11y = label ? `role="img" aria-label="${label.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"` : 'aria-hidden="true"';
+  return `<svg class="${klass}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${a11y} focusable="false">${body}</svg>`;
 }

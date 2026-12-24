@@ -115,6 +115,15 @@ function peopleInfo(ctx, wid, people) {
   return { history, viewer, resumeCommand };
 }
 
+/** The absolute path of a file in a WI's NNN_assets/ folder (confirmed plan attachments), or null. */
+function workitemAsset(ctx, id, name) {
+  const [file] = lookupWI(ctx.wiRoot, id);
+  if (!file) return null;
+  const dir = path.join(path.dirname(file), `${path.basename(file).match(/^\d+/)[0]}_assets`);
+  // Only names the folder really lists, so the request can't point anywhere else
+  return fs.existsSync(dir) && fs.readdirSync(dir).includes(name) ? path.join(dir, name) : null;
+}
+
 function workitem(ctx, id) {
   const matches = lookupWI(ctx.wiRoot, id);
   if (matches.length === 0) return null;
@@ -303,4 +312,4 @@ function graph(ctx) {
   };
 }
 
-module.exports = { project, workitems, workitem, docs, doc, search, graph };
+module.exports = { project, workitems, workitem, workitemAsset, docs, doc, search, graph };

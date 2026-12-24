@@ -3,18 +3,32 @@
 // Claude Code session. Planning passes its saved history and handles the session
 // on the server instead.
 
-import { stream } from "./api.js";
+import { stream, remove } from "./api.js";
 import { h, copyIconButton } from "./dom.js";
 import { renderMarkdown } from "./markdown.js";
 import { bindDraft, clearDraft } from "./drafts.js";
+import { composer } from "./composer.js";
+import { mentionsPlugin, withMentions } from "./mentions.js";
+import { attachmentsPlugin, attachmentStore, messageAttachments } from "./attachments.js";
 
 const STATES = new Map();
 
 function stateFor(key, history) {
-  if (!STATES.has(key)) STATES.set(key, { sessionId: sessionStorage.getItem(key) || null, messages: [], busy: false, controller: null });
+  if (!STATES.has(key)) STATES.set(key, { sessionId: sessionStorage.getItem(key) || null, messages: [], busy: false, controller: null, files: attachmentStore() });
   const st = STATES.get(key);
   if (history) st.messages = history.map((m) => ({ ...m, done: true, tools: (m.tools || []).map(toolText) }));
   return st;
+}
+
+/** Names the folder this chat's uploads go to; kept with the session until "New chat". */
+function chatKey(sessionKey) {
+  const k = `${sessionKey}:files`;
+  let key = sessionStorage.getItem(k);
+  if (!key) {
+    key = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    sessionStorage.setItem(k, key);
+  }
+  return key;
 }
 
 /**
@@ -27,13 +41,30 @@ function stateFor(key, history) {
  *   onDone()         — after each agent turn
  *   onReady(api)     — api.ask(text) lets the page send messages (e.g. "Draft now")
  *   compact          — no page header (embedded in another page)
+ *   attachments      — route for files and links; none: no Attach button. Without a
+ *                      serverSession, files are kept per chat (?chat=<key>)
+ *   mentions         — search route for the @ picker; none: no picker, no links
  *   draftKey         — autosave unsent text under this key (lib/drafts.js)
  * }
  */
 export function chatPanel(opts) {
   const state = stateFor(opts.sessionKey, opts.history);
+  const fileRoute = () => (opts.serverSession ? opts.attachments : `${opts.attachments}?chat=${chatKey(opts.sessionKey)}`);
+  let files = null;
   const list = h("div", { class: "messages", "aria-live": "polite" });
-  const input = h("textarea", { rows: 2, placeholder: opts.placeholder || "Ask a question… (Enter to send, Shift+Enter for a new line)", "aria-label": "Message", disabled: !!opts.disabled });
+  const box = composer({
+    placeholder: opts.placeholder || "Ask a question… (Enter to send, Shift+Enter for a new line)",
+    disabled: !!opts.disabled,
+    onSubmit: (text, extra) => {
+      if (!text.trim() || state.busy || (files && files.busy())) return;
+      const shown = files ? files.shown() : {};
+      const undo = box.clear();
+      ask(text, extra, shown).then((ok) => {
+        // Not delivered (server down, error): give it all back; the text's draft is still saved
+        if (!ok) undo();
+      });
+    },
+  });
   const send = h("button", { class: "btn primary", type: "submit", disabled: !!opts.disabled }, "Send");
   const stop = h("button", { class: "btn", type: "button", hidden: true, onclick: () => state.controller && state.controller.abort() }, "Stop");
   const meta = h("span", { class: "muted" });
@@ -43,7 +74,7 @@ export function chatPanel(opts) {
   // Only the latest agent message, not yet answered, keeps its option/question buttons clickable
   const render = (m) => {
     const last = state.messages[state.messages.length - 1];
-    return messageEl(m, { linkBase: opts.linkBase, onChoose: (text) => ask(text), interactive: !opts.disabled && m === last && !state.busy });
+    return messageEl(m, { linkBase: opts.linkBase, fileRoute, mentions: !!opts.mentions, onChoose: (text) => ask(text), interactive: !opts.disabled && m === last && !state.busy });
   };
 
   const drawAll = () => {
@@ -58,17 +89,22 @@ export function chatPanel(opts) {
     list.scrollTop = list.scrollHeight;
   };
 
+  const setSend = () => (send.disabled = state.busy || !!opts.disabled || !!(files && files.busy()));
   const setBusy = (b) => {
     state.busy = b;
-    send.disabled = b || !!opts.disabled;
+    setSend();
     stop.hidden = !b;
   };
 
-  /** Send a message. Resolves true once the server accepted it (first event), false if it failed before that. */
-  async function ask(text) {
+  /**
+   * Send a message, with the composer plugins' extra body fields. shown: the attachments
+   * and links the message shows ({ attachments: [{ id, name, type, size }], links }). Resolves true once the
+   * server accepted it (first event), false if it failed before that.
+   */
+  async function ask(text, extra = {}, shown = {}) {
     if (!text.trim() || state.busy || opts.disabled) return false;
     let accepted = false;
-    state.messages.push({ role: "user", text, done: true, tools: [] });
+    state.messages.push({ role: "user", text, ...shown, done: true, tools: [] });
     const reply = { role: "agent", text: "", tools: [], error: null, done: false };
     state.messages.push(reply);
     drawAll();
@@ -85,7 +121,7 @@ export function chatPanel(opts) {
     try {
       await stream(
         opts.endpoint,
-        opts.serverSession ? { message: text } : { message: text, sessionId: state.sessionId },
+        { ...extra, message: text, ...(opts.serverSession ? {} : { sessionId: state.sessionId, ...(files ? { chatKey: chatKey(opts.sessionKey) } : {}) }) },
         (event, data) => {
           if (!accepted) {
             accepted = true;
@@ -124,29 +160,25 @@ export function chatPanel(opts) {
     return accepted;
   }
 
+  if (opts.attachments && !opts.disabled) {
+    files = attachmentsPlugin(box, { store: state.files, route: fileRoute, onChange: setSend });
+    box.addPlugin(files);
+  }
+
+  if (opts.mentions && !opts.disabled) box.addPlugin(mentionsPlugin(box, { route: opts.mentions }));
+
   const form = h(
     "form",
     {
       onsubmit: (e) => {
         e.preventDefault();
-        const text = input.value;
-        input.value = "";
-        ask(text).then((ok) => {
-          // Not delivered (server down, error): give the text back; its draft is still saved
-          if (!ok && text.trim() && !input.value) input.value = text;
-        });
+        box.submit();
       },
     },
-    input,
+    box.el,
     send,
     stop
   );
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      form.requestSubmit();
-    }
-  });
 
   const reset = opts.serverSession
     ? null
@@ -159,6 +191,11 @@ export function chatPanel(opts) {
             if (state.busy) return;
             state.sessionId = null;
             state.messages = [];
+            if (files) {
+              files.reset();
+              remove(fileRoute()).catch(() => {}); // left over: the server prunes old folders
+              sessionStorage.removeItem(`${opts.sessionKey}:files`);
+            }
             sessionStorage.removeItem(opts.sessionKey);
             setMeta();
             drawAll();
@@ -170,16 +207,15 @@ export function chatPanel(opts) {
   setMeta();
   drawAll();
   setBusy(state.busy);
-  // Open at the latest message once the panel is on the page
-  requestAnimationFrame(() => requestAnimationFrame(() => (list.scrollTop = list.scrollHeight)));
-  if (opts.prefill) input.value = opts.prefill;
-  if (opts.draftKey && !opts.disabled) bindDraft(input, opts.draftKey, { hintAfter: form });
-  if (!opts.disabled) {
-    queueMicrotask(() => {
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-    });
-  }
+  // Once the panel is on the page: open at the latest message, ready to type
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      list.scrollTop = list.scrollHeight;
+      if (!opts.disabled && (document.activeElement === document.body || !document.activeElement)) box.focus();
+    })
+  );
+  if (opts.prefill) box.input.value = opts.prefill;
+  if (opts.draftKey && !opts.disabled) bindDraft(box.input, opts.draftKey, { hintAfter: form });
   if (opts.onReady) opts.onReady({ ask, busy: () => state.busy });
 
   const body = h("div", { class: "chat" + (opts.compact ? " compact" : "") }, list, opts.disabled ? h("p", { class: "muted chat-closed" }, opts.disabled) : form);
@@ -201,13 +237,14 @@ function toolText(t) {
 
 const BLOCK_RE = /```(wi-options|wi-question)\s*\n([\s\S]*?)```/g;
 
-function messageEl(m, { linkBase, onChoose, interactive }) {
+function messageEl(m, { linkBase, fileRoute, mentions, onChoose, interactive }) {
   if (m.role === "user") {
     return h(
       "div",
       { class: "msg user" },
       h("div", { class: "who" }, h("span", {}, "You"), m.text ? copyIconButton(() => m.text, "Copy message") : null),
-      h("div", { class: "user-text" }, m.text)
+      h("div", { class: "user-text" }, mentions ? withMentions(m.text) : m.text),
+      messageAttachments(m, fileRoute())
     );
   }
   const cost = m.costUsd != null && m.done ? ` · ${((m.durationMs || 0) / 1000).toFixed(1)}s · $${Number(m.costUsd).toFixed(4)}` : "";

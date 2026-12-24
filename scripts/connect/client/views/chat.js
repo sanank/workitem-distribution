@@ -10,6 +10,8 @@ export async function render(_params, query) {
   } catch {}
   return chatPanel({
     endpoint: "/api/chat",
+    attachments: "/api/chat/attachments",
+    mentions: "/api/mentions",
     sessionKey: `connect-session:${PROJECT_ID}`,
     draftKey: draftKey({ projId: PROJECT_ID, view: "chat", field: "message" }),
     title: "Ask the agent",

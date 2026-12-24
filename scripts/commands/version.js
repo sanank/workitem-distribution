@@ -108,12 +108,18 @@ const VERSIONS = [
   {
     version: "1.11.1",
     date: "2026-12-24",
-    status: "current",
+    status: "previous",
     notes: "--team, --me and --user <name> work before the WI number for every command that takes one (--commit --team WI#042), as well as before the command or after the number; a number placed before the command is refused with the order to use (WI#027)",
+  },
+  {
+    version: "1.12.0",
+    date: "2026-12-24",
+    status: "current",
+    notes: "Connect chats and planning: attach files and http(s) links in the project chat, tool chat, plan chat and the new-plan description, with a button, by pasting a screenshot or by drag and drop. The agent reads the files, links are references only, and Confirm copies the files a draft links to into NNN_assets/ next to the WI, where the rich view shows images inline (WI#014). Type @ to mention projects, WIs and docs, also of another project, whose .workitems/ (never its code) the agent can then read (WI#015). All message boxes share one composer, and the chat box has the focus when a chat page opens (WI#011)",
   },
 ];
 
-const CURRENT_VERSION = "1.11.1";
+const CURRENT_VERSION = "1.12.0";
 
 // WI file schema version — separate from the tool version. 1.1.0 (tool 1.7.0)
 // added the identity header; v1.0.0 files are still read and linted.

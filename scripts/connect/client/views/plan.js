@@ -5,6 +5,9 @@
 import { get, PROJECT_ID, reloadForNewToken } from "../lib/api.js";
 import { h, statusBadge, timeAgo, editorLink } from "../lib/dom.js";
 import { chatPanel } from "../lib/chatpanel.js";
+import { composer } from "../lib/composer.js";
+import { mentionsPlugin } from "../lib/mentions.js";
+import { attachmentsPlugin, attachmentStore, fileRoute } from "../lib/attachments.js";
 import { bindDraft, draftKey } from "../lib/drafts.js";
 import { richView, docView } from "./workitem.js";
 
@@ -15,6 +18,9 @@ const PHASES = [
   ["review", "Review", "Check the drafts; ask for changes"],
   ["confirmed", "Confirm", "WI(s) created and committed"],
 ];
+const attachmentsRoute = (id) => `/api/plan/${encodeURIComponent(id)}/attachments`;
+// The start form's files, and how to report a failed start: a live refresh may redraw the form meanwhile
+const START = { files: attachmentStore(), failed: () => {} };
 const pad = (n) => String(n).padStart(3, "0");
 
 async function send(method, path, body) {
@@ -39,8 +45,20 @@ async function sessionsPage() {
   const done = sessions.filter((s) => s.status !== "open");
 
   const title = h("input", { type: "text", placeholder: "Title (optional — the agent can infer one)", "aria-label": "Title" });
-  const desc = h("textarea", { rows: 5, placeholder: "Describe the task: what should change, why, and anything the agent must respect. This is kept verbatim in the WI (Annexure/Task Description).", "aria-label": "Task description" });
+  const desc = composer({
+    multiline: true,
+    rows: 5,
+    placeholder: "Describe the task: what should change, why, and anything the agent must respect. This is kept verbatim in the WI (Annexure/Task Description).",
+    label: "Task description",
+  });
+  const files = attachmentsPlugin(desc, { store: START.files });
+  desc.addPlugin(files).addPlugin(mentionsPlugin(desc, { route: "/api/mentions" }));
   const err = h("p", { class: "error", hidden: true });
+  START.failed = (message) => {
+    err.textContent = message;
+    err.hidden = false;
+    start.disabled = false;
+  };
   const start = h("button", { class: "btn primary", type: "submit" }, "Start planning");
 
   const form = h(
@@ -51,26 +69,32 @@ async function sessionsPage() {
         e.preventDefault();
         err.hidden = true;
         start.disabled = true;
+        let id = null;
         try {
-          const { id } = await send("POST", "/api/plan", { title: title.value, description: desc.value });
-          sessionStorage.setItem(`plan-autostart:${id}`, "1");
+          ({ id } = await send("POST", "/api/plan", { title: title.value, description: desc.value() }));
+          await files.uploadAll(attachmentsRoute(id));
+          // The session's page sends the first message, with these
+          sessionStorage.setItem(`plan-autostart:${id}`, JSON.stringify({ extra: desc.payload(), shown: files.shown() }));
+          files.reset();
           draft.clear();
           location.hash = `#/plan/${id}`;
         } catch (ex) {
-          err.textContent = ex.message;
-          err.hidden = false;
-          start.disabled = false;
+          if (id) {
+            files.forgetUploads();
+            await send("DELETE", `/api/plan/${id}`).catch(() => {}); // don't leave an empty session behind
+          }
+          START.failed(ex.message);
         }
       },
     },
     h("h2", {}, "Plan a new workitem"),
     h("p", { class: "muted" }, "You and the agent plan the work, compare approaches and draft the WI together. Nothing is written to your workitems until you press Confirm."),
     title,
-    desc,
+    desc.el,
     err,
     h("div", { class: "toolbar" }, start)
   );
-  const draft = bindDraft(desc, draftKey({ projId: PROJECT_ID, view: "plan", field: "description" }));
+  const draft = bindDraft(desc.input, draftKey({ projId: PROJECT_ID, view: "plan", field: "description" }), { hintAfter: desc.el });
 
   const row = (s) =>
     h(
@@ -226,7 +250,11 @@ async function workspace(id) {
               !confirmed && d.lint.errors.length ? h("button", { class: "btn small", type: "button", onclick: () => api && api.ask(`Fix these lint errors in ${d.name}:\n${d.lint.errors.map((e) => `- ${e}`).join("\n")}`) }, "Ask the agent to fix") : null
             )
           : h("p", { class: "lint-ok" }, "✓ Lint passed");
-      const w = { ...d, todos: [], projectRoot: s.projectRoot };
+      const assetRoute = (href) => {
+        const m = href.match(/^(?:\.\/)?attachments\/([0-9a-f]{8})-[^/]+$/);
+        return m && fileRoute(attachmentsRoute(id), m[1]);
+      };
+      const w = { ...d, todos: [], projectRoot: s.projectRoot, assetRoute };
       preview = h(
         "div",
         {},
@@ -253,6 +281,8 @@ async function workspace(id) {
 
   const chat = chatPanel({
     endpoint: `/api/plan/${encodeURIComponent(id)}/message`,
+    attachments: attachmentsRoute(id),
+    mentions: "/api/mentions",
     sessionKey: `plan:${PROJECT_ID}:${id}`,
     draftKey: draftKey({ projId: PROJECT_ID, view: "plan", field: "message", session: id }),
     serverSession: true,
@@ -268,10 +298,12 @@ async function workspace(id) {
   drawSide();
 
   // A new session starts by sending the task description as the first message
-  if (sessionStorage.getItem(`plan-autostart:${id}`) && !s.messages.length) {
+  const autostart = sessionStorage.getItem(`plan-autostart:${id}`);
+  if (autostart && !s.messages.length) {
+    const { extra, shown } = JSON.parse(autostart);
     sessionStorage.removeItem(`plan-autostart:${id}`);
     const first = `${s.title ? `Title: ${s.title}\n\n` : ""}${s.description}`;
-    queueMicrotask(() => api && api.ask(first));
+    queueMicrotask(() => api && api.ask(first, extra, shown));
   }
 
   return h(

@@ -1,6 +1,7 @@
 import { get } from "../lib/api.js";
 import { h, statusBadge, progressBar, copyButton, editorLink, fileLink, timeAgo, fmtCompact } from "../lib/dom.js";
 import { renderMarkdown, renderInline } from "../lib/markdown.js";
+import { bindAssets } from "../lib/attachments.js";
 
 // WI page: Rich view (structured, from the WI format) or Document view (the file as markdown).
 const VIEW_KEY = "connect-wi-view";
@@ -10,6 +11,11 @@ export async function render([id], query) {
   const w = await get(`/api/workitems/${encodeURIComponent(id)}`);
   const st = w.structure;
   const linkBase = w.projectRoot;
+  // Files attached while planning, copied next to the WI on confirm
+  w.assetRoute = (href) => {
+    const m = href.match(/^(?:\.\/)?\d+_assets\/([^/]+)$/);
+    return m && `/api/workitems/${encodeURIComponent(w.id)}/assets/${encodeURIComponent(m[1])}`;
+  };
   // ?view=rich|doc in the URL wins over the remembered choice
   const asked = query && query.get("view");
   let mode = asked === "doc" || asked === "rich" ? asked : localStorage.getItem(VIEW_KEY) === "doc" ? "doc" : "rich";
@@ -167,7 +173,7 @@ function metaLine(w, linkBase) {
 export function docView(w, linkBase) {
   const start = w.content.search(/^##\s/m);
   const md = start >= 0 ? w.content.slice(start) : w.content;
-  return h("article", { class: "card md", html: renderMarkdown(md, { linkBase }) });
+  return bindAssets(h("article", { class: "card md", html: renderMarkdown(md, { linkBase, assetRoute: w.assetRoute }) }));
 }
 
 // --- Rich view ---
@@ -185,7 +191,7 @@ export function richView(w, linkBase) {
           { class: "card", id: "annexures" },
           h("h2", {}, "Annexures"),
           st.annexures.map((a, i) =>
-            h("details", { class: "annexure", id: a.anchor, open: i === 0 }, h("summary", {}, a.name), h("div", { class: "md", html: renderMarkdown(a.markdown, { linkBase }) }))
+            h("details", { class: "annexure", id: a.anchor, open: i === 0 }, h("summary", {}, a.name), bindAssets(h("div", { class: "md", html: renderMarkdown(a.markdown, { linkBase, assetRoute: w.assetRoute }) })))
           )
         )
       : null,
