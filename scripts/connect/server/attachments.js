@@ -4,7 +4,8 @@
  * A file is uploaded as a raw request body and stored as <id>-<safe name> in a folder
  * the restricted agent can Read:
  *   planning            <wiRoot>/drafts/<session>/attachments/   (git-ignored, goes with the session)
- *   project / tool chat <workitem home>/attachments/<projId or "tool">/<chatKey>/   (never in the project)
+ *   scratch             <workitem home>/scratchpads/<id>/attachments/   (never in the project)
+ * Earlier versions kept chat files in <workitem home>/attachments/; what is left there is pruned after 7 days.
  *
  * When a message is sent, take() checks its ids and links, and promptBlock() tells the
  * agent where the files are. sent.json lists the ids that were sent: those can no longer
@@ -27,7 +28,6 @@ const TEXT = "txt md json csv log js mjs cjs jsx ts tsx css scss less html xml y
 const TYPES = { ...IMAGES, pdf: "application/pdf", ...Object.fromEntries(TEXT.map((e) => [e, "text/plain"])) };
 
 const ID_RE = /^[0-9a-f]{8}$/;
-const KEY_RE = /^[0-9a-f]{32}$/;
 const STORED_RE = /^([0-9a-f]{8})-([^/\\]+)$/;
 const SENT = "sent.json";
 
@@ -50,14 +50,7 @@ function chatRoot() {
   return path.join(ensureHome(), "attachments");
 }
 
-/** The folder of one chat. scope: the project id, or "tool". The key is made by the page. */
-function chatDir(scope, key) {
-  if (!KEY_RE.test(String(key || ""))) throw fail(400, "Bad chat key");
-  if (!/^[\w-]+$/.test(scope)) throw fail(400, "Bad project id");
-  return path.join(chatRoot(), scope, key);
-}
-
-/** Delete chat folders nobody has touched for 7 days (server start). Returns how many. */
+/** Delete the chat folders of earlier versions nobody has touched for 7 days (server start). Returns how many. */
 function pruneChats(now = Date.now()) {
   let n = 0;
   const dirs = (d) => {
@@ -200,23 +193,24 @@ function serve(res, file) {
  * The attachments and links of a message body, checked: every id must be a file in dir
  * (this chat or session; null = no folder yet). Marks the files as sent.
  * Returns { attachments: [{ id, name, type, size, path }], links: [url] }.
+ * limits: false for what the server put together itself (a plan's waiting message).
  */
-function take(dir, body) {
+function take(dir, body, { limits = true } = {}) {
   const unique = (v) => {
     if (v != null && !Array.isArray(v)) throw fail(400, "attachments and links must be lists");
     return [...new Set(v || [])];
   };
   const ids = unique(body && body.attachments);
   const urls = unique(body && body.links);
-  if (ids.length > LIMITS.files) throw fail(413, `At most ${LIMITS.files} files per message.`);
-  if (urls.length > LIMITS.links) throw fail(413, `At most ${LIMITS.links} links per message.`);
+  if (limits && ids.length > LIMITS.files) throw fail(413, `At most ${LIMITS.files} files per message.`);
+  if (limits && urls.length > LIMITS.links) throw fail(413, `At most ${LIMITS.links} links per message.`);
   const files = dir && ids.length ? list(dir) : [];
   const attachments = ids.map((id) => {
     const f = files.find((x) => x.id === id);
     if (!f) throw fail(400, "An attachment doesn't belong to this chat, or was deleted. Remove it and attach it again.");
     return f;
   });
-  if (attachments.reduce((n, f) => n + f.size, 0) > LIMITS.messageBytes) throw fail(413, `At most ${LIMITS.messageBytes / MB} MB of files per message.`);
+  if (limits && attachments.reduce((n, f) => n + f.size, 0) > LIMITS.messageBytes) throw fail(413, `At most ${LIMITS.messageBytes / MB} MB of files per message.`);
   const links = urls.map((u) => {
     let url = null;
     try {
@@ -259,4 +253,4 @@ function moveLinks(content, dir, targetDir) {
   });
 }
 
-module.exports = { LIMITS, TYPES, chatDir, pruneChats, list, find, publicView, receive, remove, serve, take, promptBlock, moveLinks, safeName };
+module.exports = { LIMITS, TYPES, pruneChats, list, find, publicView, receive, remove, serve, take, promptBlock, moveLinks, safeName };

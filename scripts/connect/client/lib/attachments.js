@@ -23,8 +23,8 @@ export function httpUrl(text) {
   }
 }
 
-/** An attachments route, with the file id: "/x/attachments?chat=k" → "/x/attachments/<id>?chat=k". */
-export const fileRoute = (route, id) => route.replace(/(\?|$)/, `/${id}$1`);
+/** An attachments route, with the file id. */
+export const fileRoute = (route, id) => `${route}/${id}`;
 
 /** What the user has added but not sent. Kept by the page, so it survives a redraw. */
 export const attachmentStore = () => ({ items: [], changed: () => {} });
@@ -32,7 +32,7 @@ export const attachmentStore = () => ({ items: [], changed: () => {} });
 /**
  * Composer plugin: Attach and Link buttons, paste and drop.
  * @param {{ el: HTMLElement, chips: HTMLElement }} box  the composer
- * @param {{ store: object, route?: () => string, onChange?: () => void }} opts
+ * @param {{ store: object, route?: () => string | Promise<string>, onChange?: () => void }} opts
  *   route: where files are uploaded, at once. Without it they wait for uploadAll(route).
  */
 export function attachmentsPlugin(box, { store, route, onChange = () => {} }) {
@@ -70,11 +70,15 @@ export function attachmentsPlugin(box, { store, route, onChange = () => {} }) {
     store.changed();
   }
 
+  /** to: the route, or a promise of it. */
   async function send(i, to) {
-    Object.assign(i, { sending: true, progress: 0, error: null, route: to, abort: new AbortController() });
+    Object.assign(i, { sending: true, progress: 0, error: null, abort: new AbortController() });
     store.changed();
+    const { signal } = i.abort;
     try {
-      const f = await upload(to, i.file, (p) => ((i.progress = p), store.changed()), i.abort.signal);
+      i.route = await to;
+      if (signal.aborted) return; // removed meanwhile
+      const f = await upload(i.route, i.file, (p) => ((i.progress = p), store.changed()), signal);
       Object.assign(i, { id: f.id, name: f.name, type: f.type, size: f.size });
     } catch (e) {
       i.error = e.message;

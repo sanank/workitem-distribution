@@ -1,13 +1,14 @@
-// @ mentions of projects, workitems and docs: the composer plugin (picker) and the links in
+// @ mentions of projects, workitems, docs, plans and scratches: the composer plugin (picker) and the links in
 // sent messages. The server resolves them for the agent: connect/server/mentions.js.
 
 import { h, icon, statusBadge } from "./dom.js";
+import { picker } from "./picker.js";
 import { get, projectUrl, PROJECT_ID } from "./api.js";
 
 const DEBOUNCE_MS = 120;
 const PROJ = "[a-z0-9][a-z0-9-]{0,40}-[0-9a-f]{6}";
 // Same grammar as the server (tests/mentions.test.js runs both)
-const TOKEN_RE = new RegExp(`(?<=^|[\\s(])@(?:project:(${PROJ})|(?:(${PROJ})/)?(?:WI#(\\d+)|doc:(\\w(?:[\\w.-]*\\w)?)))(?![\\w-])`, "g");
+const TOKEN_RE = new RegExp(`(?<=^|[\\s(])@(?:project:(${PROJ})|(?:(${PROJ})/)?(?:WI#(\\d+)|doc:(\\w(?:[\\w.-]*\\w)?)|plan:(\\d{8}-[0-9a-f]{6}))|scratch:(${PROJ})(?:#(t\\d+)|(?!#)))(?![\\w-])`, "g");
 const SCOPE_RE = new RegExp(`^(${PROJ})/(.*)$`);
 const pad = (n) => String(n).padStart(3, "0");
 
@@ -17,9 +18,9 @@ function maskCode(text) {
   return text.replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[^\n]*$|$(?![\s\S]))/gm, blank).replace(/(`+)(?!`)[^\n]*?[^`\n]\1(?!`)/g, blank);
 }
 
-/** The mentions in a text: [{ token, index, project, wi, doc }]. */
+/** The mentions in a text: [{ token, index, project, wi, doc, plan, scratch, topic }]. */
 export function parseMentions(text) {
-  return [...maskCode(String(text)).matchAll(TOKEN_RE)].map((m) => ({ token: m[0], index: m.index, project: m[1] || m[2] || null, wi: m[3] || null, doc: m[4] || null }));
+  return [...maskCode(String(text)).matchAll(TOKEN_RE)].map((m) => ({ token: m[0], index: m.index, project: m[1] || m[2] || null, wi: m[3] || null, doc: m[4] || null, plan: m[5] || null, scratch: m[6] || null, topic: m[7] || null }));
 }
 
 /** The mention being typed at the caret: { start, query, scope } (scope: a project id), or null. */
@@ -30,44 +31,33 @@ export function mentionAt(text, caret) {
   return { start: caret - m[1].length - 1, query: s ? s[2] : m[1], scope: s ? s[1] : null };
 }
 
-let popups = 0;
-
 /**
  * Composer plugin: "@" opens a list at the caret.
  * @param {{ el: HTMLElement, input: HTMLTextAreaElement }} box  the composer
- * @param {{ route: string }} opts  the search route (project or tool variant)
+ * @param {{ route: string, params?: (text: string) => string }} opts  the search route (project
+ *   or tool variant); params: more of its query, for this text ("only=plans": just plans;
+ *   "attached=…&self=…": from a scratch)
  */
-export function mentionsPlugin(box, { route }) {
+export function mentionsPlugin(box, { route, params = () => "" }) {
   const { input } = box;
-  const id = `mentions-${++popups}`;
-  const list = h("div", { class: "mention-list", id, role: "listbox", "aria-label": "Mention a project, workitem or doc", hidden: true });
-  // Keep the focus (and caret) in the textarea
-  list.addEventListener("mousedown", (e) => e.preventDefault());
-  box.el.append(list);
-  for (const [k, v] of Object.entries({ "aria-autocomplete": "list", "aria-haspopup": "listbox", "aria-controls": id, "aria-expanded": "false" })) input.setAttribute(k, v);
+  const list = picker(box, "Mention a project, workitem, doc, plan or chat");
 
   const picked = new Set();
   const cache = new Map(); // while the list is open
   let at = null; // the mention being typed
-  let options = []; // [{ el, insert, done }]
-  let active = 0;
   let shown = null; // the search the list shows
   let dismissed = -1; // Esc: stay closed for the mention that starts here
   let pickNext = false; // Enter came before the results
   let timer = null;
 
-  const isOpen = () => !list.hidden;
-  const keyOf = (a) => `${a.scope || ""}/${a.query}`;
+  const keyOf = (a) => `${a.scope || ""}/${a.query}?${params(input.value)}`;
 
   function close() {
     clearTimeout(timer);
     at = shown = null;
     pickNext = false;
-    options = [];
     cache.clear();
-    list.hidden = true;
-    input.setAttribute("aria-expanded", "false");
-    input.removeAttribute("aria-activedescendant");
+    list.hide();
   }
 
   function refresh() {
@@ -84,7 +74,7 @@ export function mentionsPlugin(box, { route }) {
   async function load() {
     const key = keyOf(at);
     const { query, scope } = at;
-    if (!cache.has(key)) cache.set(key, get(`${route}?q=${encodeURIComponent(query)}${scope ? `&scope=${encodeURIComponent(scope)}` : ""}`));
+    if (!cache.has(key)) cache.set(key, get(`${route}?q=${encodeURIComponent(query)}${scope ? `&scope=${encodeURIComponent(scope)}` : ""}&${params(input.value)}`));
     let found = null;
     try {
       found = await cache.get(key);
@@ -96,55 +86,29 @@ export function mentionsPlugin(box, { route }) {
   }
 
   function draw(found, key) {
-    const { scope, projects = [], workitems = [], docs = [] } = found || {};
+    const { scope, projects = [], workitems = [], docs = [], plans = [], scratches = [] } = found || {};
+    const anything = !/^only=plans/.test(params(input.value));
     const prefix = scope && scope.id !== PROJECT_ID ? `@${scope.id}/` : "@";
-    options = [];
-    const option = (iconName, insert, done, ...content) => {
-      const n = options.length;
-      const el = h("div", { class: "mention-option", role: "option", id: `${id}-${n}`, "aria-selected": "false", onclick: () => pick(n), onmousemove: () => active !== n && select(n) }, icon(iconName, { size: 15 }), ...content);
-      options.push({ el, insert, done });
-      return el;
-    };
+    const option = (iconName, insert, done, ...content) => ({ icon: iconName, content, pick: () => pick(insert, done) });
     const title = (t) => h("span", { class: "mention-title" }, t);
-    const group = (label, items) => (items.length ? h("div", { role: "group", "aria-label": label }, h("div", { class: "mention-group", "aria-hidden": "true" }, label), items) : null);
-    list.replaceChildren(
-      ...[
-        scope && !at.query ? group(scope.name, [option("projects", `@project:${scope.id}`, true, title("The project itself"))]) : null,
-        group("Projects", projects.filter((p) => p.available).map((p) => option("projects", `@${p.id}/`, false, title(p.name), h("span", { class: "muted" }, p.id)))),
-        group("Workitems", workitems.map((w) => option("workitems", `${prefix}WI#${pad(w.id)}`, true, h("strong", {}, `WI#${pad(w.id)}`), title(w.title || "(untitled)"), statusBadge(w.status)))),
-        group("Docs", docs.map((d) => option("docs", `${prefix}doc:${d.slug}`, true, title(d.title), h("span", { class: "muted" }, d.slug)))),
-      ].filter(Boolean)
+    const n = list.show(
+      [
+        { label: scope ? scope.name : "", items: scope && !at.query && anything ? [option("projects", `@project:${scope.id}`, true, title("The project itself"))] : [] },
+        { label: "Projects", items: projects.filter((p) => p.available).map((p) => option("projects", `@${p.id}/`, false, title(p.name), h("span", { class: "muted" }, p.id))) },
+        { label: "Workitems", items: workitems.map((w) => option("workitems", `${prefix}WI#${pad(w.id)}`, true, h("strong", {}, `WI#${pad(w.id)}`), title(w.title || "(untitled)"), statusBadge(w.status))) },
+        { label: "Docs", items: docs.map((d) => option("docs", `${prefix}doc:${d.slug}`, true, title(d.title), h("span", { class: "muted" }, d.slug))) },
+        { label: "Plans", items: plans.map((p) => option("plan", `@${p.project.id === PROJECT_ID ? "" : `${p.project.id}/`}plan:${p.id}`, true, title(p.title), h("span", { class: "muted" }, [p.project.name, ...(p.wis || []).map((id) => `WI#${pad(id)}`)].join(" · ")))) },
+        { label: "Chats", items: scratches.map((s) => option("chat", `@scratch:${s.id}${s.topic ? `#${s.topic}` : ""}`, true, title(s.label ? `${s.title} › ${s.label}` : s.title))) },
+      ],
+      at.start
     );
+    shown = key; // also when nothing matches: the list is hidden, but what is typed is still followed
     const enter = pickNext;
-    if (!options.length) {
-      // Nothing matches: hide, but keep following what is typed
-      shown = key;
-      pickNext = false;
-      list.hidden = true;
-      input.setAttribute("aria-expanded", "false");
-      input.removeAttribute("aria-activedescendant");
-      return;
-    }
-    shown = key;
-    list.hidden = false;
-    input.setAttribute("aria-expanded", "true");
-    select(0);
-    place();
     pickNext = false;
-    if (enter) pick(0);
+    if (n && enter) list.pick();
   }
 
-  function select(n) {
-    if (options[active]) options[active].el.setAttribute("aria-selected", "false");
-    active = (n + options.length) % options.length;
-    const { el } = options[active];
-    el.setAttribute("aria-selected", "true");
-    el.scrollIntoView({ block: "nearest" });
-    input.setAttribute("aria-activedescendant", el.id);
-  }
-
-  function pick(n) {
-    const { insert, done } = options[n];
+  function pick(insert, done) {
     const text = done ? `${insert} ` : insert;
     const end = input.selectionStart;
     if (done) picked.add(insert);
@@ -153,34 +117,22 @@ export function mentionsPlugin(box, { route }) {
     input.dispatchEvent(new Event("input", { bubbles: true })); // autosave, and the next list after a project
   }
 
-  /** Put the list next to the "@": above it when there is more room there. */
-  function place() {
-    const c = caretRect(input, at.start);
-    const below = innerHeight - c.bottom - 12;
-    const above = c.top - 12;
-    const up = below < 280 && above > below;
-    list.style.maxHeight = `${Math.min(320, up ? above : below)}px`;
-    list.style.left = `${Math.max(8, Math.min(c.left, innerWidth - list.offsetWidth - 8))}px`;
-    list.style.top = up ? "auto" : `${c.bottom + 4}px`;
-    list.style.bottom = up ? `${innerHeight - c.top + 4}px` : "auto";
-  }
-
   input.addEventListener("click", refresh);
   input.addEventListener("keyup", (e) => ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key) && refresh());
   input.addEventListener("blur", close);
-  input.addEventListener("scroll", () => isOpen() && place());
+  input.addEventListener("scroll", () => list.isOpen() && list.place(at.start));
 
   return {
     onInput: refresh,
     onKeydown(e) {
-      if (!isOpen() || e.isComposing) return;
+      if (!list.isOpen() || e.isComposing) return;
       const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-      if (step) select(active + step);
+      if (step) list.move(step);
       else if (e.key === "Escape") {
         dismissed = at.start;
         close();
       } else if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) {
-        if (keyOf(at) === shown) pick(active);
+        if (keyOf(at) === shown) list.pick();
         else pickNext = true;
       } else return;
       e.preventDefault();
@@ -197,22 +149,6 @@ export function mentionsPlugin(box, { route }) {
   };
 }
 
-/** Where a character of a textarea is on screen, measured in a copy with the same layout. */
-function caretRect(input, index) {
-  const cs = getComputedStyle(input);
-  const copy = h("div", { "aria-hidden": "true" });
-  for (const p of ["boxSizing", "width", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderStyle", "fontFamily", "fontSize", "fontWeight", "letterSpacing", "lineHeight", "tabSize"]) copy.style[p] = cs[p];
-  Object.assign(copy.style, { position: "fixed", top: "0", left: "0", visibility: "hidden", whiteSpace: "pre-wrap", overflowWrap: "break-word" });
-  const mark = h("span", {}, "@");
-  copy.append(input.value.slice(0, index), mark);
-  document.body.append(copy);
-  const m = mark.getBoundingClientRect();
-  copy.remove();
-  const r = input.getBoundingClientRect();
-  const top = Math.min(Math.max(r.top + m.top - input.scrollTop, r.top), r.bottom - m.height);
-  return { left: r.left + m.left, top, bottom: top + m.height };
-}
-
 // --- Showing ---
 
 let names = null; // Promise<Map<projId, name>>
@@ -224,23 +160,60 @@ function projectNames() {
   return names;
 }
 
-/** A message's text as nodes, with its mentions as links. Unknown projects stay plain text. */
-export function withMentions(text) {
+const NAMES_MS = 10000; // a chat or topic can be renamed while the page is open
+const described = new Map(); // token → { at, promise }
+/** Today's name of a mentioned scratch or plan: { title, project }; rejects when it is gone. */
+function describe(token) {
+  const known = described.get(token);
+  if (known && Date.now() - known.at < NAMES_MS) return known.promise;
+  const promise = get(`/api/tool/mention?token=${encodeURIComponent(token)}`);
+  promise.catch(() => {});
+  described.set(token, { at: Date.now(), promise });
+  return promise;
+}
+
+/** A mentioned scratch (or topic) or plan as a link with its name. token: the complete form. */
+function namedLink(m, token, owner) {
+  const hash = m.plan ? `#/plan/${m.plan}` : `#/${PROJECT_ID ? "chat" : "ask"}/${m.scratch}${m.topic ? `?topic=${m.topic}` : ""}`;
+  const label = h("span", {}, m.plan ? `plan ${m.plan}` : m.scratch);
+  const a = h("a", { class: "mention", href: owner && owner !== PROJECT_ID ? projectUrl(owner, hash) : hash, title: m.token }, icon(m.plan ? "plan" : "chat", { size: 13 }), label);
+  describe(token).then(
+    (x) => {
+      label.textContent = x.title;
+      // From Home, a chat opens in its own project
+      if (m.scratch && !PROJECT_ID && x.project) a.href = projectUrl(x.project, hash.replace("#/ask/", "#/chat/"));
+    },
+    (e) => e.status === 404 && a.replaceWith(m.token)
+  );
+  return a;
+}
+
+/**
+ * A message's text as nodes, with its mentions as links. Unknown projects stay plain text.
+ * project: the one short mentions belong to; null: none (sent from Home).
+ */
+export function withMentions(text, project = PROJECT_ID) {
   const out = [];
   let last = 0;
   for (const m of parseMentions(text)) {
-    const other = m.project && m.project !== PROJECT_ID;
-    if (!m.project && !PROJECT_ID) continue; // tool chat: no current project
+    const owner = m.project || project;
+    if (m.scratch || (m.plan && owner)) {
+      out.push(text.slice(last, m.index), namedLink(m, m.scratch ? m.token : `@${owner}/plan:${m.plan}`, m.scratch ? null : owner));
+      last = m.index + m.token.length;
+      continue;
+    }
+    if (!owner) continue;
+    const other = owner !== PROJECT_ID;
     out.push(text.slice(last, m.index));
     last = m.index + m.token.length;
     const what = m.wi ? `WI#${pad(m.wi)}` : m.doc || "";
     const hash = m.wi ? `#/wi/${Number(m.wi)}` : m.doc ? `#/docs/${encodeURIComponent(m.doc)}` : "#/";
-    const label = h("span", {}, what || m.project);
-    const a = h("a", { class: "mention", href: m.project ? projectUrl(m.project, hash) : hash, title: m.token }, icon(m.wi ? "workitems" : m.doc ? "docs" : "projects", { size: 13 }), label);
+    const label = h("span", {}, what || owner);
+    const a = h("a", { class: "mention", href: other ? projectUrl(owner, hash) : hash, title: m.token }, icon(m.wi ? "workitems" : m.doc ? "docs" : "projects", { size: 13 }), label);
     if (other || !what) {
-      if (what) label.textContent = `${m.project}/${what}`;
+      if (what) label.textContent = `${owner}/${what}`;
       projectNames().then(
-        (all) => (all.has(m.project) ? (label.textContent = `${all.get(m.project)}${what ? ` / ${what}` : ""}`) : a.replaceWith(m.token)),
+        (all) => (all.has(owner) ? (label.textContent = `${all.get(owner)}${what ? ` / ${what}` : ""}`) : a.replaceWith(m.token)),
         () => {}
       );
     }

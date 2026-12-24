@@ -133,7 +133,7 @@ export async function get(path) {
   const res = await fetch(withProject(path), { headers: { "X-Connect-Token": TOKEN } });
   if (res.status === 401 && reloadForNewToken()) return new Promise(() => {}); // page is reloading
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `${res.status} ${res.statusText}`), { status: res.status });
   return data;
 }
 
@@ -146,7 +146,7 @@ export async function post(path, body) {
   });
   if (res.status === 401 && reloadForNewToken()) return new Promise(() => {});
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `${res.status} ${res.statusText}`), { status: res.status });
   return data;
 }
 
@@ -154,7 +154,7 @@ export async function post(path, body) {
 export async function remove(path) {
   const res = await fetch(withProject(path), { method: "DELETE", headers: { "X-Connect-Token": TOKEN } });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `${res.status} ${res.statusText}`), { status: res.status });
   return data;
 }
 

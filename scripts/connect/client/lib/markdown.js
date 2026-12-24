@@ -17,6 +17,9 @@ function safeUrl(url) {
 let LINK_BASE = null;
 // Set per render: (href) → API route of a WI's or draft's attached file, or null (opts.assetRoute).
 let ASSET_ROUTE = null;
+// Set per render: (project id or null, "#/wi/4") → link of a mentioned workitem or doc, or null (opts.refHref).
+const thisProject = (project, hash) => (project ? null : hash);
+let REF_HREF = thisProject;
 // Set per render: whether code blocks and quotes get a copy button (opts.copy).
 let COPY = true;
 
@@ -55,6 +58,9 @@ function linkHtml(text, rawUrl) {
   return `<span class="muted" title="${esc(url)}">${text}</span>`;
 }
 
+// WI#012, @WI#012, and complete mentions: @shop-api-0fe185/WI#012, @shop-api-0fe185/doc:react, @shop-api-0fe185/plan:20261224-556b49
+const REF_RE = /(^|[^\w/#@])(?:@([a-z0-9][a-z0-9-]{0,40}-[0-9a-f]{6})\/(WI#(\d+)|doc:(\w(?:[\w.-]*\w)?)|plan:(\d{8}-[0-9a-f]{6}))(?![\w-])|(@?WI#(\d+)))/g;
+
 function inline(text) {
   const codes = [];
   let s = esc(text).replace(/`([^`]+)`/g, (_, c) => {
@@ -70,7 +76,12 @@ function inline(text) {
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
     .replace(/(^|[\s(])_([^_\s][^_]*)_(?=[\s.,;:)]|$)/g, "$1<em>$2</em>")
-    .replace(/(^|[^\w/#@])(@?WI#(\d+))/g, (_, pre, t, n) => `${pre}<a href="#/wi/${Number(n)}">${t}</a>`);
+    .replace(REF_RE, (all, pre, project, ref, wi, doc, plan, short, n) => {
+      const href = REF_HREF(project || null, doc ? `#/docs/${encodeURIComponent(doc)}` : plan ? `#/plan/${plan}` : `#/wi/${Number(wi || n)}`);
+      if (!href) return all;
+      // An item of the project this page shows: the short form is enough
+      return `${pre}<a href="${esc(href)}">${short || (href.startsWith("#") ? ref : `@${project}/${ref}`)}</a>`;
+    });
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
 }
 
@@ -81,12 +92,16 @@ function splitRow(line) {
 /**
  * opts.linkBase: absolute project root — relative links open that file in the editor.
  * opts.assetRoute: (href) → API route of an attached file, or null (then call bindAssets on the result).
+ * opts.refHref: (project id or null, "#/wi/4" or "#/docs/x") → link, or null for plain text. By default
+ *   only items without a project are links, to this one.
  * opts.copy: false renders code blocks and quotes without copy buttons (default true).
  */
 export function renderMarkdown(src, opts = {}) {
   const prevBase = LINK_BASE;
   const prevCopy = COPY;
   const prevAsset = ASSET_ROUTE;
+  const prevRef = REF_HREF;
+  REF_HREF = opts.refHref || thisProject;
   ASSET_ROUTE = opts.assetRoute || null;
   if (opts.linkBase !== undefined) LINK_BASE = opts.linkBase;
   COPY = opts.copy !== false;
@@ -96,6 +111,7 @@ export function renderMarkdown(src, opts = {}) {
     LINK_BASE = prevBase;
     COPY = prevCopy;
     ASSET_ROUTE = prevAsset;
+    REF_HREF = prevRef;
   }
 }
 
@@ -145,7 +161,9 @@ function renderBlocks(src, quoteDepth) {
       flushPara();
       const level = Math.min(hd[1].length + 1, 6); // page owns h1
       const id = hd[2].toLowerCase().replace(/[^\w]+/g, "-").replace(/^-|-$/g, "");
-      out.push(`<h${level} id="h-${id}">${inline(hd[2])}</h${level}>`);
+      // Links use GitHub's name for a heading: "Header (v1.1.0)" is #header-v110 there, h-header-v1-1-0 here
+      const slug = hd[2].toLowerCase().replace(/[^\w\s-]/g, "").trim().replace(/\s/g, "-");
+      out.push(`<h${level} id="h-${id}"${slug && slug !== id ? ` data-slug="${slug}"` : ""}>${inline(hd[2])}</h${level}>`);
       i++;
       continue;
     }

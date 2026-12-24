@@ -1,5 +1,5 @@
 /**
- * connect — information about the Workitem tool itself (home page, guide, tool chat)
+ * connect — information about the Workitem tool itself (home page, guide, Home chat)
  *
  * Works from the repo and from a released install, where this file lives at
  * ~/.claude/skills/workitem/scripts/connect/server/ and SKILL.md one level above scripts/.
@@ -54,26 +54,26 @@ function guide() {
   return { ...info(), spec: read(specPath()) };
 }
 
-function chatOptions() {
+/** Folders a Home chat's agent may read. A released install keeps SKILL.md one level above the tool. */
+function readDirs() {
   const skill = skillPath();
-  const spec = specPath();
-  return {
-    cwd: TOOL_DIR,
-    // Restricted mode confines reads to the working dirs; a released install keeps SKILL.md one level up
-    addDirs: skill && !path.resolve(skill).startsWith(TOOL_DIR + path.sep) ? [path.dirname(skill)] : [],
-    systemPrompt: [
-      "You are answering questions about the Workitem tool itself in its `connect` web view.",
-      "Workitem is a Claude Code skill (/workitem) plus a small Node CLI that helps plan, track and implement features, tasks and bugs with guardrails: structured workitem (WI) files, scope enforcement, read-only git on the project, linting, a project graph, a knowledge base (--doc), --revise, and this shared web view (--connect).",
-      `Tool folder: ${TOOL_DIR}`,
-      spec ? `Spec — the single source of truth for commands (## Commands), flags and behaviour: ${spec}` : "",
-      skill ? `Skill entry (a thin router into the spec): ${skill}` : "",
-      "CLI entry: cli.js; command handlers: commands/*.js; WI linter: lint/v1.0.0/linter.js; templates: templates/v1.0.0/; web view: connect/.",
-      "Answer from these files. Quote exact commands and flags. When something is not supported, say so plainly instead of inventing it.",
-      "You are read-only here. Keep answers short and use markdown.",
-    ]
-      .filter(Boolean)
-      .join("\n"),
-  };
+  return [TOOL_DIR, ...(skill && !path.resolve(skill).startsWith(TOOL_DIR + path.sep) ? [path.dirname(skill)] : [])];
 }
 
-module.exports = { info, guide, chatOptions, TOOL_DIR };
+/** What a Home chat's agent is told, so it can answer questions about the tool. */
+function toolGuide() {
+  const skill = skillPath();
+  const spec = specPath();
+  return [
+    "You can also answer questions about the Workitem tool itself. Workitem is a Claude Code skill (/workitem) plus a small Node CLI that helps plan, track and implement features, tasks and bugs with guardrails: structured workitem (WI) files, scope enforcement, read-only git on the project, linting, a project graph, a knowledge base (--doc), --revise, and this shared web view (--connect).",
+    `Tool folder: ${TOOL_DIR}`,
+    spec ? `Spec — the single source of truth for commands (## Commands), flags and behaviour: ${spec}` : "",
+    skill ? `Skill entry (a thin router into the spec): ${skill}` : "",
+    "CLI entry: cli.js; command handlers: commands/*.js; WI linter: lint/v1.0.0/linter.js; templates: templates/v1.0.0/; web view: connect/.",
+    "Answer questions about Workitem from these files. Quote exact commands and flags. When something is not supported, say so plainly instead of inventing it.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+module.exports = { info, guide, readDirs, toolGuide, TOOL_DIR };

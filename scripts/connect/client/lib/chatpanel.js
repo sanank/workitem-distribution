@@ -1,61 +1,70 @@
-// Reusable chat panel (project chat, tool chat, planning). Conversation state is
-// kept per `sessionKey` for the life of the tab, and follow-ups resume the same
-// Claude Code session. Planning passes its saved history and handles the session
-// on the server instead.
+// Reusable chat panel (chats, planning, KB Lab). The server saves the messages and keeps
+// the Claude Code session; pages pass the saved history. A running answer is kept per
+// `sessionKey` for the life of the tab, so leaving the page and coming back still shows it.
 
-import { stream, remove } from "./api.js";
-import { h, copyIconButton } from "./dom.js";
+import { stream, projectUrl, PROJECT_ID } from "./api.js";
+import { h, copyIconButton, toast } from "./dom.js";
 import { renderMarkdown } from "./markdown.js";
 import { bindDraft, clearDraft } from "./drafts.js";
+import { commandsPlugin } from "./commands.js";
+import { parseCommand } from "./command-text.js";
 import { composer } from "./composer.js";
 import { mentionsPlugin, withMentions } from "./mentions.js";
 import { attachmentsPlugin, attachmentStore, messageAttachments } from "./attachments.js";
 
-const STATES = new Map();
+const STATES = new Map(); // sessionKey → { messages, busy, controller, files, view: the panel on the page }
+
+const fromHistory = (history) => history.map((m) => ({ ...m, done: true, tools: (m.tools || []).map(toolText) }));
 
 function stateFor(key, history) {
-  if (!STATES.has(key)) STATES.set(key, { sessionId: sessionStorage.getItem(key) || null, messages: [], busy: false, controller: null, files: attachmentStore() });
+  if (!STATES.has(key)) STATES.set(key, { messages: [], busy: false, controller: null, files: attachmentStore(), view: null });
   const st = STATES.get(key);
-  if (history) st.messages = history.map((m) => ({ ...m, done: true, tools: (m.tools || []).map(toolText) }));
+  if (history && !st.busy) st.messages = fromHistory(history); // busy: what is coming in is not saved yet
   return st;
 }
 
-/** Names the folder this chat's uploads go to; kept with the session until "New chat". */
-function chatKey(sessionKey) {
-  const k = `${sessionKey}:files`;
-  let key = sessionStorage.getItem(k);
-  if (!key) {
-    key = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    sessionStorage.setItem(k, key);
-  }
-  return key;
+/** The chat got its own key (a scratch is created by its first message). */
+export function renameChat(from, to) {
+  const st = STATES.get(from);
+  if (!st) return;
+  STATES.delete(from);
+  STATES.set(to, st);
 }
+
+const valueOf = (x, ...args) => (typeof x === "function" ? x(...args) : x);
 
 /**
  * opts: {
- *   endpoint, sessionKey, title, intro, placeholder, suggestions[], prefill, linkBase,
- *   history[]        — saved messages to show (planning); server keeps the Claude session
- *   serverSession    — true: don't send/keep a sessionId in the browser (planning)
- *   headExtra        — node(s) added to the header (buttons)
+ *   endpoint, sessionKey, intro, placeholder, suggestions[], prefill,
+ *   history[]        — the saved messages
+ *   prepare(text)    — awaited before a message or a file is sent (text: "" for a file)
+ *   linkBase         — where relative links in a message point: a path, or (message) → path
  *   disabled         — read-only (e.g. confirmed plan) with this message
  *   onDone()         — after each agent turn
- *   onReady(api)     — api.ask(text) lets the page send messages (e.g. "Draft now")
- *   compact          — no page header (embedded in another page)
- *   attachments      — route for files and links; none: no Attach button. Without a
- *                      serverSession, files are kept per chat (?chat=<key>)
+ *   onReady(api)     — { ask(text), busy(), show(history), redraw(), focus() } for the page
+ *   decorate(m, el)  — may change a message's element; returns an element to put after it, or null
+ *   onOpen()         — once, when the panel is on the page; returns true when it has scrolled itself
+ *   commands[]       — slash commands (lib/commands.js); they are run here and never sent
+ *   compact          — the smaller size, next to other content
+ *   attachments      — route for files and links; none: no Attach button
  *   mentions         — search route for the @ picker; none: no picker, no links
+ *   mentionParams    — (text) → more of its query (lib/mentions.js)
  *   draftKey         — autosave unsent text under this key (lib/drafts.js)
  * }
+ * endpoint, attachments and draftKey can be functions: a new chat gets its address with
+ * the first message.
  */
 export function chatPanel(opts) {
   const state = stateFor(opts.sessionKey, opts.history);
-  const fileRoute = () => (opts.serverSession ? opts.attachments : `${opts.attachments}?chat=${chatKey(opts.sessionKey)}`);
+  const fileRoute = () => valueOf(opts.attachments);
   let files = null;
   const list = h("div", { class: "messages", "aria-live": "polite" });
   const box = composer({
     placeholder: opts.placeholder || "Ask a question… (Enter to send, Shift+Enter for a new line)",
     disabled: !!opts.disabled,
     onSubmit: (text, extra) => {
+      const found = opts.commands && parseCommand(text, opts.commands);
+      if (found) return runCommand(found, text);
       if (!text.trim() || state.busy || (files && files.busy())) return;
       const shown = files ? files.shown() : {};
       const undo = box.clear();
@@ -67,20 +76,25 @@ export function chatPanel(opts) {
   });
   const send = h("button", { class: "btn primary", type: "submit", disabled: !!opts.disabled }, "Send");
   const stop = h("button", { class: "btn", type: "button", hidden: true, onclick: () => state.controller && state.controller.abort() }, "Stop");
-  const meta = h("span", { class: "muted" });
-
-  const setMeta = () => (meta.textContent = opts.serverSession ? "" : state.sessionId ? `Session ${state.sessionId.slice(0, 8)}` : "New session");
 
   // Only the latest agent message, not yet answered, keeps its option/question buttons clickable
   const render = (m) => {
     const last = state.messages[state.messages.length - 1];
-    return messageEl(m, { linkBase: opts.linkBase, fileRoute, mentions: !!opts.mentions, onChoose: (text) => ask(text), interactive: !opts.disabled && m === last && !state.busy });
+    return messageEl(m, { linkBase: valueOf(opts.linkBase, m), fileRoute, mentions: !!opts.mentions, onChoose: (text) => ask(text), interactive: !opts.disabled && m === last && !state.busy });
+  };
+
+  const els = new Map(); // message → its element
+  const draw = (m) => {
+    const el = render(m);
+    els.set(m, el);
+    return [el, opts.decorate && opts.decorate(m, el)];
   };
 
   const drawAll = () => {
+    els.clear();
     list.replaceChildren(
       ...(state.messages.length
-        ? state.messages.map(render)
+        ? state.messages.flatMap(draw).filter(Boolean)
         : [
             h("p", { class: "muted" }, opts.intro),
             h("div", { class: "suggestions" }, (opts.suggestions || []).map((q) => h("button", { class: "btn", type: "button", onclick: () => ask(q) }, q))),
@@ -90,11 +104,39 @@ export function chatPanel(opts) {
   };
 
   const setSend = () => (send.disabled = state.busy || !!opts.disabled || !!(files && files.busy()));
-  const setBusy = (b) => {
-    state.busy = b;
+  const setBusy = () => {
     setSend();
-    stop.hidden = !b;
+    stop.hidden = !state.busy;
   };
+  const update = (m) => {
+    const old = els.get(m);
+    if (!old) return;
+    const [el] = draw(m); // what follows it is drawn again when the turn ends
+    old.replaceWith(el);
+    list.scrollTop = list.scrollHeight;
+  };
+  /** The same messages, with other decorations: stay where the user is, and don't read them out again. */
+  const redraw = () => {
+    const { scrollTop } = list;
+    list.setAttribute("aria-live", "off");
+    drawAll();
+    list.scrollTop = scrollTop;
+    setTimeout(() => list.setAttribute("aria-live", "polite"), 100);
+  };
+  // An answer started by an earlier panel of this chat goes on in this one
+  state.view = { drawAll, update, setBusy, done: () => opts.onDone && opts.onDone() };
+
+  async function runCommand({ command, arg }, text) {
+    try {
+      await command.run(arg);
+    } catch (e) {
+      return toast(e.message); // the text stays, to be corrected
+    }
+    if (box.value() !== text) return;
+    box.input.value = "";
+    box.input.dispatchEvent(new Event("input", { bubbles: true })); // the plugins and the autosave see it is gone
+    if (opts.draftKey) clearDraft(valueOf(opts.draftKey));
+  }
 
   /**
    * Send a message, with the composer plugins' extra body fields. shown: the attachments
@@ -107,65 +149,75 @@ export function chatPanel(opts) {
     state.messages.push({ role: "user", text, ...shown, done: true, tools: [] });
     const reply = { role: "agent", text: "", tools: [], error: null, done: false };
     state.messages.push(reply);
-    drawAll();
-    let current = list.lastElementChild;
-    const update = () => {
-      const fresh = render(reply);
-      current.replaceWith(fresh);
-      current = fresh;
-      list.scrollTop = list.scrollHeight;
-    };
-
-    setBusy(true);
+    const sent = state.messages[state.messages.length - 2];
+    state.busy = true;
+    state.view.drawAll();
+    state.view.setBusy();
     state.controller = new AbortController();
     try {
+      if (opts.prepare) await opts.prepare(text);
       await stream(
-        opts.endpoint,
-        { ...extra, message: text, ...(opts.serverSession ? {} : { sessionId: state.sessionId, ...(files ? { chatKey: chatKey(opts.sessionKey) } : {}) }) },
+        valueOf(opts.endpoint),
+        { ...extra, message: text },
         (event, data) => {
           if (!accepted) {
             accepted = true;
-            if (opts.draftKey) clearDraft(opts.draftKey); // the server has the message now
+            // The server has the message now. After a click on a button, other text may still be in the box
+            if (opts.draftKey && !box.value().trim()) clearDraft(valueOf(opts.draftKey));
           }
-          if (event === "session" && data.sessionId && !opts.serverSession) {
-            state.sessionId = data.sessionId;
-            sessionStorage.setItem(opts.sessionKey, data.sessionId);
-            setMeta();
+          if (event === "saved") {
+            // As saved: with its id, its project and complete mentions
+            const { tools, ...message } = data.message;
+            const m = message.role === "user" ? sent : reply;
+            Object.assign(m, message);
+            state.view.update(m);
+          } else if (event === "note") {
+            // Before the user's message is saved: it belongs above it
+            state.messages.splice(state.messages.indexOf(sent.id ? reply : sent), 0, { ...data.message, done: true });
+            state.view.drawAll();
           } else if (event === "text") {
             reply.text += (reply.text ? "\n\n" : "") + data.text;
-            update();
+            state.view.update(reply);
           } else if (event === "tool") {
             reply.tools.push(toolText(data));
-            update();
+            state.view.update(reply);
           } else if (event === "result") {
             reply.costUsd = data.costUsd;
             reply.durationMs = data.durationMs;
             if (data.isError && !reply.text) reply.error = "The agent reported an error.";
           } else if (event === "error") {
             reply.error = data.message;
-            update();
+            state.view.update(reply);
           }
         },
         state.controller.signal
       );
     } catch (e) {
-      reply.error = e.name === "AbortError" ? "Stopped." : e.message;
+      if (e.name === "AbortError") reply.stopped = true;
+      else reply.error = e.message;
     } finally {
       reply.done = true;
-      setBusy(false); // before the final redraw, so the reply's buttons are clickable
-      update();
+      state.busy = false; // before the final redraw, so the reply's buttons are clickable
       state.controller = null;
-      if (opts.onDone) opts.onDone();
+      state.view.setBusy();
+      state.view.update(reply);
+      state.view.done();
     }
     return accepted;
   }
 
   if (opts.attachments && !opts.disabled) {
-    files = attachmentsPlugin(box, { store: state.files, route: fileRoute, onChange: setSend });
+    const route = async () => {
+      if (opts.prepare) await opts.prepare("");
+      return fileRoute();
+    };
+    files = attachmentsPlugin(box, { store: state.files, route, onChange: setSend });
     box.addPlugin(files);
   }
 
-  if (opts.mentions && !opts.disabled) box.addPlugin(mentionsPlugin(box, { route: opts.mentions }));
+  if (opts.mentions && !opts.disabled) box.addPlugin(mentionsPlugin(box, { route: opts.mentions, params: opts.mentionParams }));
+
+  if (opts.commands && !opts.disabled) box.addPlugin(commandsPlugin(box, { commands: opts.commands }));
 
   const form = h(
     "form",
@@ -180,47 +232,33 @@ export function chatPanel(opts) {
     stop
   );
 
-  const reset = opts.serverSession
-    ? null
-    : h(
-        "button",
-        {
-          class: "btn",
-          type: "button",
-          onclick: () => {
-            if (state.busy) return;
-            state.sessionId = null;
-            state.messages = [];
-            if (files) {
-              files.reset();
-              remove(fileRoute()).catch(() => {}); // left over: the server prunes old folders
-              sessionStorage.removeItem(`${opts.sessionKey}:files`);
-            }
-            sessionStorage.removeItem(opts.sessionKey);
-            setMeta();
-            drawAll();
-          },
-        },
-        "New chat"
-      );
-
-  setMeta();
   drawAll();
-  setBusy(state.busy);
+  setBusy();
   // Once the panel is on the page: open at the latest message, ready to type
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
+      if (opts.onOpen && opts.onOpen()) return;
       list.scrollTop = list.scrollHeight;
       if (!opts.disabled && (document.activeElement === document.body || !document.activeElement)) box.focus();
     })
   );
   if (opts.prefill) box.input.value = opts.prefill;
-  if (opts.draftKey && !opts.disabled) bindDraft(box.input, opts.draftKey, { hintAfter: form });
-  if (opts.onReady) opts.onReady({ ask, busy: () => state.busy });
+  if (opts.draftKey && !opts.disabled) bindDraft(box.input, valueOf(opts.draftKey), { hintAfter: form });
+  if (opts.onReady) {
+    opts.onReady({
+      ask,
+      busy: () => state.busy,
+      show(history) {
+        if (state.busy) return;
+        state.messages = fromHistory(history);
+        drawAll();
+      },
+      redraw,
+      focus: () => box.focus(),
+    });
+  }
 
-  const body = h("div", { class: "chat" + (opts.compact ? " compact" : "") }, list, opts.disabled ? h("p", { class: "muted chat-closed" }, opts.disabled) : form);
-  if (opts.compact) return body;
-  return h("div", {}, h("div", { class: "page-head" }, h("h1", {}, opts.title), meta, reset, opts.headExtra || null), body);
+  return h("div", { class: "chat" + (opts.compact ? " compact" : "") }, list, opts.disabled ? h("p", { class: "muted chat-closed" }, opts.disabled) : form);
 }
 
 function toolText(t) {
@@ -237,13 +275,22 @@ function toolText(t) {
 
 const BLOCK_RE = /```(wi-options|wi-question)\s*\n([\s\S]*?)```/g;
 
+/** Where a workitem or doc in a message links to: its own project, or the one the message was sent from. */
+export const refHref = (m) => (project, hash) => {
+  const id = project || m.project;
+  return !id ? null : id === PROJECT_ID ? hash : projectUrl(id, hash);
+};
+
 function messageEl(m, { linkBase, fileRoute, mentions, onChoose, interactive }) {
+  if (m.role === "note") return h("p", { class: "msg-note muted small" }, m.text);
+  // Saved chats say which project a message belongs to; planning and KB Lab are always in this one
+  const md = { linkBase, ...(m.project !== undefined ? { refHref: refHref(m) } : {}) };
   if (m.role === "user") {
     return h(
       "div",
       { class: "msg user" },
       h("div", { class: "who" }, h("span", {}, "You"), m.text ? copyIconButton(() => m.text, "Copy message") : null),
-      h("div", { class: "user-text" }, mentions ? withMentions(m.text) : m.text),
+      h("div", { class: "user-text" }, mentions ? withMentions(m.text, m.project) : m.text),
       messageAttachments(m, fileRoute())
     );
   }
@@ -254,24 +301,25 @@ function messageEl(m, { linkBase, fileRoute, mentions, onChoose, interactive }) 
     { class: "msg" },
     h("div", { class: "who" }, h("span", {}, "Agent", !m.done ? " · working…" : cost), m.done && m.text ? copyIconButton(() => m.text, "Copy message") : null),
     m.tools && m.tools.length ? h("div", { class: "tool" }, m.tools.slice(-6).map((t) => h("div", {}, "↳ ", t)), m.tools.length > 6 ? h("div", {}, `… ${m.tools.length - 6} more`) : null) : null,
-    m.text ? renderWithBlocks(m.text, linkBase, onChoose, interactive && m.done) : null,
-    m.error ? h("p", { class: "error" }, m.error) : null
+    m.text ? renderWithBlocks(m.text, md, onChoose, interactive && m.done) : null,
+    m.error ? h("p", { class: "error" }, m.error) : null,
+    m.stopped ? h("p", { class: "muted" }, "Stopped") : null
   );
 }
 
-function renderWithBlocks(text, linkBase, onChoose, interactive) {
+function renderWithBlocks(text, md, onChoose, interactive) {
   const parts = [];
   let last = 0;
   for (const match of text.matchAll(BLOCK_RE)) {
-    if (match.index > last) parts.push(h("div", { class: "md", html: renderMarkdown(text.slice(last, match.index), { linkBase }) }));
+    if (match.index > last) parts.push(h("div", { class: "md", html: renderMarkdown(text.slice(last, match.index), md) }));
     let data = null;
     try {
       data = JSON.parse(match[2]);
     } catch {}
-    parts.push(data ? blockEl(match[1], data, onChoose, interactive) : h("div", { class: "md", html: renderMarkdown(match[0], { linkBase }) }));
+    parts.push(data ? blockEl(match[1], data, onChoose, interactive) : h("div", { class: "md", html: renderMarkdown(match[0], md) }));
     last = match.index + match[0].length;
   }
-  if (last < text.length) parts.push(h("div", { class: "md", html: renderMarkdown(text.slice(last), { linkBase }) }));
+  if (last < text.length) parts.push(h("div", { class: "md", html: renderMarkdown(text.slice(last), md) }));
   return h("div", {}, parts);
 }
 

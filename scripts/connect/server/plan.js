@@ -5,6 +5,7 @@
  *   session.json   — title, task description, status, Claude session id, messages, cost
  *   D1.md, D2.md…  — WI drafts the agent writes (placeholder ids #9001, #9002…)
  *   attachments/   — files the user attached; confirm copies the ones a draft links to
+ *   sources/       — messages of the scratches it came from (scratch-plan.js), for the agent to read
  *
  * The agent runs `claude -p --restricted` INSIDE the session folder:
  *   - it may write only there (Edit(./**)); project code and real WI files are not writable
@@ -20,6 +21,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const { execSync } = require("child_process");
 const { lint, fix, parseHeader } = require("../../lint/v1.0.0/linter");
 const { parseStructure } = require("./wi-structure");
@@ -210,6 +212,68 @@ function getSession(ctx, id) {
   };
 }
 
+/** What another page needs to know about a session (its session.json, plus busy), or null. Opens no draft. */
+function peek(ctx, id) {
+  const s = readSession(ctx, id);
+  return s && { ...s, busy: isBusy(ctx, id) };
+}
+
+/** What a linked scratch knows of a plan, to tell its agent later what changed: { open, messages: count, drafts: { name: hash } }. */
+function snapshot(ctx, id) {
+  const s = readSession(ctx, id);
+  const hash = (f) => crypto.createHash("sha1").update(fs.readFileSync(f)).digest("hex").slice(0, 12);
+  return s && { open: s.status === "open", messages: s.messages.length, drafts: Object.fromEntries(draftFiles(sessionDir(ctx, id)).map((d) => [d.name, hash(d.file)])) };
+}
+
+/** The user went to think in a scratch (its id), or is back (null). Only a notice: nothing is locked. */
+function pause(ctx, id, scratch) {
+  const s = readSession(ctx, id);
+  if (!s || s.status !== "open") return;
+  if (isBusy(ctx, id)) {
+    if (!scratch) return; // the message it works on has cleared it
+    throw Object.assign(new Error("The agent is still working on this plan. Try again when it is done."), { status: 409 });
+  }
+  if (scratch) s.paused = { scratch, at: new Date().toISOString() };
+  else delete s.paused;
+  writeSession(ctx, s);
+}
+
+/**
+ * Give an open plan the approved text and the messages of a scratch (scratch-plan.js).
+ *   source: { scratch, title, topics: [{ id, label, carried }] } — replaces the entry of that scratch
+ *   markdown: its new messages, added to sources/<scratch>.md; files, links: go with them
+ *   text: waits until the plan's page is opened, which sends it once
+ */
+function carry(ctx, id, { source, markdown, text, files, links }) {
+  const s = readSession(ctx, id);
+  if (!s) throw Object.assign(new Error("Planning session not found"), { status: 404 });
+  if (s.status !== "open") throw Object.assign(new Error("This planning session is closed."), { status: 409 });
+  if (isBusy(ctx, id)) throw Object.assign(new Error("The agent is working on this plan. Your summary is kept here: try again when it is done."), { status: 409 });
+  const dir = sessionDir(ctx, id);
+  if (files.length) fs.mkdirSync(path.join(dir, "attachments"), { recursive: true });
+  for (const f of files) fs.copyFileSync(f.path, path.join(dir, "attachments", f.stored));
+  const file = path.join(dir, "sources", `${source.scratch}.md`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const head = fs.existsSync(file) ? "" : `# ${source.title}\n\nMessages of a saved chat. A bare WI#012 belongs to the project named with its message.\n`;
+  fs.appendFileSync(file, `${head}\n${markdown}\n`);
+  s.sources = [...(s.sources || []).filter((x) => x.scratch !== source.scratch), source];
+  delete s.paused;
+  s.waiting = [...(s.waiting || []), { text, attachments: files.map(attachments.publicView), links, at: new Date().toISOString() }];
+  writeSession(ctx, s);
+}
+
+/** Rules for a plan that came from a scratch (none: no rules). */
+function sourceRules(s) {
+  if (!s.sources || !s.sources.length) return [];
+  return [
+    "",
+    "## Where this plan comes from",
+    "The user worked it out in a saved chat and approved the summary you get. Read the messages behind it when you need more detail; the summary wins where they differ:",
+    ...s.sources.map((x) => `- sources/${x.scratch}.md (topics: ${[...x.topics.map((t) => t.label), ...(x.rest && x.rest.length ? ["messages without a topic"] : [])].join(", ")})`),
+    "These files are private to the user's machine: never edit them, and never mention or link to sources/ or the chat in a draft. Put what matters into the draft itself.",
+  ];
+}
+
 /** Draft rules for the files and links the user attached in this session (none: no rules). */
 function attachmentRules(s) {
   const files = s.messages.flatMap((m) => m.attachments || []);
@@ -239,6 +303,7 @@ function planningPrompt(ctx, s, dir) {
     `- WI template: ${template}`,
     `- Complete example WI: ${example}`,
     `- YOUR DRAFT FOLDER (the only place you can write): ${dir} — this is your current directory`,
+    ...sourceRules(s),
     "",
     "## How to work",
     "1. Plan: understand the task. Read project-graph.json, conventions.json and relevant code/WIs. Ask short clarifying questions only when the answer changes the plan.",
@@ -285,17 +350,32 @@ function planningPrompt(ctx, s, dir) {
   ].join("\n");
 }
 
+/**
+ * Send a message to the planning agent. What waits from a scratch goes first, in order and
+ * once; body.waiting: only that (the page sends it when the plan is opened).
+ */
 function message(ctx, id, body, res) {
   const s = readSession(ctx, id);
   if (!s) throw Object.assign(new Error("Planning session not found"), { status: 404 });
   if (s.status !== "open") throw Object.assign(new Error("This planning session is closed."), { status: 409 });
   if (isBusy(ctx, id)) throw Object.assign(new Error("The agent is still working on the previous message."), { status: 409 });
-  const text = String((body && body.message) || "").trim();
-  if (!text) throw Object.assign(new Error("message required"), { status: 400 });
+  const waiting = s.waiting || [];
+  const onlyWaiting = !!(body && body.waiting);
+  if (onlyWaiting && !waiting.length) throw Object.assign(new Error("This was already sent."), { status: 409 });
+  const typed = onlyWaiting ? "" : String((body && body.message) || "").trim();
+  if (!typed && !onlyWaiting) throw Object.assign(new Error("message required"), { status: 400 });
 
+  const text = [...waiting.map((w) => w.text), typed].filter(Boolean).join("\n\n");
   const dir = sessionDir(ctx, id);
-  const { refs } = mentions.resolve(ctx, { ...body, message: text });
-  const taken = attachments.take(path.join(dir, "attachments"), body);
+  const found = mentions.resolve(ctx, { ...body, message: text });
+  const files = path.join(dir, "attachments");
+  const taken = attachments.take(files, onlyWaiting ? {} : body);
+  const carried = attachments.take(files, { attachments: waiting.flatMap((w) => w.attachments.map((a) => a.id)), links: waiting.flatMap((w) => w.links) }, { limits: false });
+  taken.attachments.unshift(...carried.attachments);
+  taken.links.unshift(...carried.links);
+  const refs = mentions.prepare(found.refs, dir);
+  delete s.waiting;
+  delete s.paused;
   s.messages.push({
     role: "user",
     text,
@@ -343,6 +423,7 @@ function confirm(ctx, id) {
   if (!s) throw Object.assign(new Error("Planning session not found"), { status: 404 });
   if (s.status !== "open") throw Object.assign(new Error("Already confirmed."), { status: 409 });
   if (isBusy(ctx, id)) throw Object.assign(new Error("Wait for the agent to finish."), { status: 409 });
+  if ((s.waiting || []).length) throw Object.assign(new Error("New input from a chat is waiting for this plan. Open the plan first, so the agent gets it."), { status: 409 });
   const drafts = readDrafts(ctx, id);
   if (!drafts.length) throw Object.assign(new Error("Nothing to confirm yet — ask the agent to draft the WI."), { status: 400 });
   const failing = drafts.filter((d) => d.lint.errors.length);
@@ -406,4 +487,4 @@ function discard(ctx, id) {
   return { discarded: id };
 }
 
-module.exports = { attachmentsDir, listSessions, createSession, getSession, message, confirm, discard, ensureDraftsRoot, isBusy };
+module.exports = { attachmentsDir, peek, snapshot, pause, carry, listSessions, createSession, getSession, message, confirm, discard, ensureDraftsRoot, isBusy };

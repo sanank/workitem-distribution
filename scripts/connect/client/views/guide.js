@@ -3,10 +3,11 @@ import { h } from "../lib/dom.js";
 import { renderMarkdown } from "../lib/markdown.js";
 
 // Workitem guide (#/doc): command reference + the full behavioural spec, with a contents list.
+// #/doc?section=scratch opens it at that section.
 
 const headingId = (text) => "h-" + text.toLowerCase().replace(/[^\w]+/g, "-").replace(/^-|-$/g, "");
 
-export async function render() {
+export async function render(_params, query) {
   const g = await get("/api/tool/guide");
 
   // Headings for the contents list — ignore ones inside fenced code (e.g. the KB file template)
@@ -36,6 +37,17 @@ export async function render() {
   );
   queueMicrotask(() => article.querySelectorAll("h2[id], h3[id]").forEach((el) => ids.has(el.id) && spy.observe(el)));
   window.addEventListener("hashchange", () => spy.disconnect(), { once: true });
+
+  // After the router has put the page in place and scrolled to its top
+  const section = query.get("section");
+  if (section) {
+    requestAnimationFrame(() => {
+      const el = document.getElementById(headingId(section));
+      if (!el) return;
+      el.scrollIntoView({ block: "start" });
+      history.replaceState(null, "", "#/doc"); // a refresh keeps the reader's place
+    });
+  }
 
   return h(
     "div",

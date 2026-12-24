@@ -79,7 +79,7 @@ export async function render() {
   return h(
     "div",
     {},
-    h("div", { class: "page-head" }, h("h1", {}, "Token usage"), h("span", { class: "sub" }, "from Claude Code session logs for this project")),
+    h("div", { class: "page-head" }, h("h1", {}, "Token usage"), h("span", { class: "sub" }, "from Claude Code sessions run in this project's folder. Chats, plans and KB Lab run elsewhere and show their own cost")),
     h(
       "div",
       { class: "tiles" },

@@ -238,7 +238,6 @@ async function workspace(id) {
     endpoint: `/api/lab/${encodeURIComponent(id)}/message`,
     sessionKey: `lab:${PROJECT_ID}:${id}`,
     draftKey: draftKey({ projId: PROJECT_ID, view: "lab", field: "message", session: id }),
-    serverSession: true,
     history: s.messages,
     compact: true,
     intro: "",

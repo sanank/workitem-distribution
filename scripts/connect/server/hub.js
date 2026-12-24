@@ -23,6 +23,7 @@ const { createLifecycle } = require("./lifecycle");
 const session = require("./connect-session");
 const { clearCache } = require("./tokens");
 const { pruneChats } = require("./attachments");
+const scratch = require("./scratch");
 const { ensureHome } = require("../../utils/registry");
 const { NAMED_HOST, DEFAULT_HTTP_PORT, baseUrl, wantedHttpPort, describeReason } = require("../../utils/connect-url");
 
@@ -71,6 +72,7 @@ async function startHttpPort(httpServer, mainPort) {
 async function startHub({ port } = {}) {
   const sess = session.load();
   pruneChats();
+  scratch.prune();
   const { server, httpServer, info, activity, watcher } = createServer({ token: sess.token });
   const actual = await listen(server, Number(port) || sess.port || DEFAULT_PORT);
   info.port = actual;

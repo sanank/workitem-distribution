@@ -12,14 +12,14 @@
  * wrote the response itself (streaming).
  */
 
-const fs = require("fs");
 const data = require("./data");
 const { tokens } = require("./tokens");
-const { chat } = require("./chat");
-const { listRegisteredProjects } = require("../../utils/registry");
+const { getProject, listRegisteredProjects } = require("../../utils/registry");
 const tool = require("./tool");
 const plan = require("./plan");
 const lab = require("./lab");
+const scratch = require("./scratch");
+const scratchPlan = require("./scratch-plan");
 const attachments = require("./attachments");
 const mentions = require("./mentions");
 const settings = require("../../utils/connect-settings");
@@ -33,7 +33,7 @@ function routes(server) {
   const route = (method, pattern, handler, opts = {}) => table.push({ method, pattern, handler, project: !!opts.project, raw: !!opts.raw });
   const projectRoute = (method, pattern, handler, opts) => route(method, pattern, handler, { ...opts, project: true });
 
-  /** Upload, show and remove a chat's or planning session's files. dirOf(reqCtx, write) → folder. */
+  /** Upload, show and remove a scratch's or planning session's files. dirOf(reqCtx, write) → folder. */
   const attachmentRoutes = (add, base, dirOf) => {
     add(
       "POST",
@@ -52,23 +52,16 @@ function routes(server) {
     });
     add("DELETE", one, (c) => attachments.remove(dirOf(c, true), c.params[c.params.length - 1]));
   };
-  /** Chat uploads are kept per chat (?chat=<key>); DELETE without an id drops the whole chat ("New chat"). */
-  const chatAttachmentRoutes = (add, base, scopeOf) => {
-    const dirOf = (c) => attachments.chatDir(scopeOf(c), c.query.get("chat"));
-    attachmentRoutes(add, base, dirOf);
-    add("DELETE", new RegExp(`^${base}/attachments$`), (c) => {
-      fs.rmSync(dirOf(c), { recursive: true, force: true });
-      return { removed: "all" };
-    });
-  };
-  /** Start a chat turn; the agent can also read the chat's files (chatKey) and mentioned projects' .workitems/. */
-  const startChat = (ctx, scope, body, res, opts, dirs) => {
-    if (!body || !String(body.message || "").trim()) throw Object.assign(new Error("message required"), { status: 400 });
-    const dir = body.chatKey ? attachments.chatDir(scope, body.chatKey) : null;
-    const refs = mentions.resolve(ctx, body);
-    const extra = attachments.promptBlock(attachments.take(dir, body)) + mentions.promptBlock(refs);
-    const more = [...(dir && fs.existsSync(dir) ? [dir] : []), ...refs.dirs];
-    chat(ctx, { ...body, message: `${body.message}${extra}` }, res, more.length ? { ...opts, addDirs: [...dirs, ...more] } : opts);
+  /** In a scratch: ?attached=<project ids>&self=<its id>. ?only=plans (after /plan) lists open plans of every project, those of ?first=<ids> before the others. */
+  const findMentions = (ctx, query) =>
+    query.get("only") === "plans" ? mentions.searchPlans(query.get("q"), query.get("scope"), (query.get("first") || "").split(",")) : mentions.search(ctx, query.get("q"), query.get("scope"), { attached: (query.get("attached") || "").split(",").filter(Boolean), self: query.get("self") });
+  /** The project of the page a request comes from (?projId=), or null on Home. */
+  const pageProject = (query) => {
+    const id = query.get("projId");
+    if (!id) return null;
+    const p = getProject(id);
+    if (!p || !p.available) throw Object.assign(new Error(p ? `Project '${p.name}' is no longer at ${p.projectRoot}.` : `Unknown project id '${id}'.`), { status: p ? 410 : 404 });
+    return { id: p.id, name: p.name, projectRoot: p.projectRoot, wiRoot: p.wiRoot };
   };
 
   // --- Global ---
@@ -86,16 +79,35 @@ function routes(server) {
     return lifetimeView();
   });
 
-  // --- The Workitem tool itself (home page, guide, tool chat) ---
-  route("GET", /^\/api\/tool$/, () => tool.info());
-  route("GET", /^\/api\/tool\/guide$/, () => tool.guide());
-  route("POST", /^\/api\/tool\/chat$/, ({ body, res }) => {
-    const opts = tool.chatOptions();
-    startChat(null, "tool", body, res, opts, opts.addDirs);
+  // --- Scratches: the saved chats of Home and of every project (?projId= says which page is asking) ---
+  route("GET", /^\/api\/scratch$/, ({ query }) => scratch.list(query.get("projId")));
+  route("POST", /^\/api\/scratch$/, ({ query, body }) => scratch.create(pageProject(query), body));
+  route("GET", /^\/api\/scratch\/([^/]+)$/, ({ params }) => scratch.get(params[0]));
+  route("POST", /^\/api\/scratch\/([^/]+)$/, ({ params, body }) => scratch.change(params[0], body));
+  route("DELETE", /^\/api\/scratch\/([^/]+)$/, ({ params }) => scratch.remove(params[0]));
+  route("POST", /^\/api\/scratch\/([^/]+)\/projects$/, ({ params, body }) => scratch.attach(params[0], body && body.id));
+  route("DELETE", /^\/api\/scratch\/([^/]+)\/projects\/([^/]+)$/, ({ params }) => scratch.detach(params[0], params[1]));
+  route("POST", /^\/api\/scratch\/([^/]+)\/marks$/, ({ params, body }) => scratch.addMark(params[0], body));
+  route("POST", /^\/api\/scratch\/([^/]+)\/marks\/([^/]+)$/, ({ params, body }) => scratch.changeMark(params[0], params[1], body));
+  route("DELETE", /^\/api\/scratch\/([^/]+)\/marks\/([^/]+)$/, ({ params }) => scratch.removeMark(params[0], params[1]));
+  route("POST", /^\/api\/scratch\/([^/]+)\/topics\/([^/]+)$/, ({ params, body }) => scratch.renameTopic(params[0], params[1], body));
+  route("POST", /^\/api\/scratch\/([^/]+)\/topics\/([^/]+)\/summary$/, ({ params }) => scratch.summariseTopic(params[0], params[1]));
+  // /plan: the summary for the card, then a new plan or an update; links to plans
+  route("POST", /^\/api\/scratch\/([^/]+)\/plan-text$/, ({ params, body }) => scratchPlan.text(params[0], body));
+  route("POST", /^\/api\/scratch\/([^/]+)\/plans$/, ({ params, body }) => scratchPlan.start(params[0], body || {}));
+  route("POST", /^\/api\/scratch\/([^/]+)\/plans\/link$/, ({ params, body }) => scratchPlan.link(params[0], body));
+  route("DELETE", /^\/api\/scratch\/([^/]+)\/plans\/([^/]+)\/([^/]+)$/, ({ params }) => scratch.unlinkPlan(...params));
+  route("POST", /^\/api\/scratch\/([^/]+)\/message$/, ({ params, query, body, res }) => {
+    scratch.message(pageProject(query), params[0], body, res);
     return undefined;
   });
-  chatAttachmentRoutes(route, "/api/tool/chat", () => "tool");
-  route("GET", /^\/api\/tool\/mentions$/, ({ query }) => mentions.search(null, query.get("q"), query.get("scope")));
+  attachmentRoutes(route, "/api/scratch/([^/]+)", ({ params }) => scratch.attachmentsDir(params[0]));
+
+  // --- The Workitem tool itself (home page, guide) ---
+  route("GET", /^\/api\/tool$/, () => tool.info());
+  route("GET", /^\/api\/tool\/guide$/, () => tool.guide());
+  route("GET", /^\/api\/tool\/mention$/, ({ query }) => mentions.describe(query.get("token") || ""));
+  route("GET", /^\/api\/tool\/mentions$/, ({ query }) => findMentions(null, query));
 
   // --- Per project (?projId=) ---
   projectRoute("GET", /^\/api\/project$/, ({ ctx }) => data.project(ctx));
@@ -107,7 +119,7 @@ function routes(server) {
   });
   projectRoute("GET", /^\/api\/docs$/, ({ ctx }) => data.docs(ctx));
   projectRoute("GET", /^\/api\/docs\/([^/]+)$/, ({ ctx, params, query }) => data.doc(ctx, params[0], query.get("v")));
-  projectRoute("GET", /^\/api\/mentions$/, ({ ctx, query }) => mentions.search(ctx, query.get("q"), query.get("scope")));
+  projectRoute("GET", /^\/api\/mentions$/, ({ ctx, query }) => findMentions(ctx, query));
   projectRoute("GET", /^\/api\/search$/, ({ ctx, query }) => data.search(ctx, query.get("q")));
   projectRoute("GET", /^\/api\/graph$/, ({ ctx }) => data.graph(ctx));
   projectRoute("GET", /^\/api\/tokens$/, ({ ctx }) => tokens(ctx));
@@ -115,7 +127,11 @@ function routes(server) {
   // --- Planning sessions (the only routes that write: drafts/, and WI files on confirm) ---
   projectRoute("GET", /^\/api\/plan$/, ({ ctx }) => plan.listSessions(ctx));
   projectRoute("POST", /^\/api\/plan$/, ({ ctx, body }) => plan.createSession(ctx, body));
-  projectRoute("GET", /^\/api\/plan\/([^/]+)$/, ({ ctx, params }) => plan.getSession(ctx, params[0]));
+  projectRoute("GET", /^\/api\/plan\/([^/]+)$/, ({ ctx, params }) => {
+    const s = plan.getSession(ctx, params[0]);
+    return s && { ...s, ...scratchPlan.planPage(ctx, s) };
+  });
+  projectRoute("POST", /^\/api\/plan\/([^/]+)\/scratch$/, ({ ctx, params, body }) => scratchPlan.branch(ctx, params[0], body));
   projectRoute("POST", /^\/api\/plan\/([^/]+)\/message$/, ({ ctx, params, body, res }) => {
     plan.message(ctx, params[0], body, res);
     return undefined;
@@ -134,11 +150,6 @@ function routes(server) {
   });
   projectRoute("POST", /^\/api\/lab\/([^/]+)\/save$/, ({ ctx, params, body }) => lab.save(ctx, params[0], body));
   projectRoute("DELETE", /^\/api\/lab\/([^/]+)$/, ({ ctx, params }) => lab.discard(ctx, params[0]));
-  projectRoute("POST", /^\/api\/chat$/, ({ ctx, body, res }) => {
-    startChat(ctx, ctx.id, body, res, {}, [ctx.wiRoot]);
-    return undefined;
-  });
-  chatAttachmentRoutes(projectRoute, "/api/chat", (c) => c.ctx.id);
 
   return table;
 }

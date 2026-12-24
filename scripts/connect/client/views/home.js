@@ -13,9 +13,11 @@ const KEY_COMMANDS = [
   ["/workitem --connect", "Open this view for the current project"],
 ];
 
-const FLOW = ["Plan", "Debate", "Draft", "Review", "Implement", "Validate", "Close"];
+const FLOW = ["Think", "Plan", "Debate", "Draft", "Review", "Implement", "Validate", "Close"];
 
+// [title, text, optional link: [label, hash]]
 const FEATURES = [
+  ["Scratch", "Every chat is saved. Think something through, mark the parts worth keeping, and turn them into a plan.", ["How it works", "#/doc?section=scratch"]],
   ["Structured workitems", "Numbered items, dependency table, annexures, completion checks and logs — checked by a linter."],
   ["Guardrails", "No code without a WI, out-of-scope work deferred to a new WI, and the project's git is only ever read."],
   ["Project knowledge", "A project graph, conventions, and a knowledge base the agent writes from current sources."],
@@ -105,10 +107,10 @@ export async function render() {
         "p",
         { class: "lead" },
         "Workitem is a Claude Code skill for planning, tracking and implementing features, tasks and bugs. ",
-        "Work is planned into structured workitem (WI) files before any code is written; during implementation anything out of scope is deferred to a new WI instead of creeping in."
+        "Work can start as a chat, and is planned into structured workitem (WI) files before any code is written; during implementation anything out of scope is deferred to a new WI instead of creeping in."
       ),
       h("ol", { class: "flow-steps", "aria-label": "Workitem flow" }, FLOW.map((step) => h("li", {}, step))),
-      h("div", { class: "feature-grid" }, FEATURES.map(([t, d]) => h("div", { class: "feature" }, h("strong", {}, t), h("p", {}, d)))),
+      h("div", { class: "feature-grid" }, FEATURES.map(([t, d, link]) => h("div", { class: "feature" }, h("strong", {}, t), h("p", {}, d, link ? [" ", h("a", { href: link[1] }, link[0])] : null)))),
       h("h3", {}, "Main commands"),
       h("table", { class: "commands" }, h("tbody", {}, KEY_COMMANDS.map(([cmd, what]) => h("tr", {}, h("td", {}, commandChip(cmd)), h("td", { class: "muted" }, what))))),
       h("div", { class: "toolbar", style: { marginTop: "14px" } }, h("a", { class: "btn primary", href: "#/doc" }, "Read more"), h("a", { class: "btn", href: "#/ask" }, "Ask about Workitem"))

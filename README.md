@@ -2,7 +2,7 @@
 
 A Claude Code skill (`/workitem`) for planning, tracking and implementing features, tasks and bugs with guardrails. This repo holds the released versions only; each version is one commit, tagged `vX.Y.Z`, and the tag `latest` points at the newest.
 
-**Latest: v1.12.1** (2026-12-24)
+**Latest: v1.13.0** (2026-12-24)
 
 ## Install
 
@@ -15,7 +15,7 @@ node workitem-install/install.js
 
 The installer puts the skill in `~/.claude/skills/workitem/` and keeps the version it replaces in `~/.workitem/previous-install/`. The `workitem-install` folder can be deleted afterwards. Open a new Claude Code session and run `/workitem --version`. Then, in a project: `/workitem --init`.
 
-- **A specific version:** use its tag, e.g. `--branch v1.12.1`.
+- **A specific version:** use its tag, e.g. `--branch v1.13.0`.
 - **See what would change first:** `node workitem-install/install.js --dry-run`
 - **Go back one version:** `node ~/.claude/skills/workitem/scripts/install.js --restore`
 - **Upgrade:** in Claude Code, `/workitem --update` (`--update --check` shows what is new first). Or delete the `workitem-install` folder and run the two commands again.
@@ -40,7 +40,8 @@ The browser treats the new address as a separate site: open tabs, unsent drafts 
 
 | Version | Date | Notes |
 | --- | --- | --- |
-| **v1.12.1** (latest) | 2026-12-24 | Fixes: --help or -h with any command prints the help and runs nothing; the guard allows the listing forms of git branch and ignores output redirections; the "Restored unsent text" hint goes away once the text is sent; connect.json is never seen half-written; --commit includes ledger.jsonl (WI#030) |
+| **v1.13.0** (latest) | 2026-12-24 | Scratch: every chat in the web view is saved on this machine and survives a reload, a closed tab and a server restart; it is kept for 7 days, or until you delete it. One chat can use several projects (WI#032). /mark names or skips parts of a chat, and topics get summaries on demand (WI#033). /plan turns topics into a plan, or updates one, through a summary you edit and approve; skipped parts never go along (WI#034). /scratch in a plan opens a linked chat to think something through, and /plan there takes the result back; @scratch and @plan let the agent read a chat or a plan (WI#035). Home and the Guide explain it (WI#031) |
+| v1.12.1 | 2026-12-24 | Fixes: --help or -h with any command prints the help and runs nothing; the guard allows the listing forms of git branch and ignores output redirections; the "Restored unsent text" hint goes away once the text is sent; connect.json is never seen half-written; --commit includes ledger.jsonl (WI#030) |
 | v1.12.0 | 2026-12-24 | Connect chats and planning: attach files and http(s) links in the project chat, tool chat, plan chat and the new-plan description, with a button, by pasting a screenshot or by drag and drop. The agent reads the files, links are references only, and Confirm copies the files a draft links to into NNN_assets/ next to the WI, where the rich view shows images inline (WI#014). Type @ to mention projects, WIs and docs, also of another project, whose .workitems/ (never its code) the agent can then read (WI#015). All message boxes share one composer, and the chat box has the focus when a chat page opens (WI#011) |
 | v1.11.1 | 2026-12-24 | --team, --me and --user <name> work before the WI number for every command that takes one (--commit --team WI#042), as well as before the command or after the number; a number placed before the command is refused with the order to use (WI#027) |
 | v1.11.0 | 2026-12-23 | The portal opens by name at http://workitem.localhost/. The connect server also listens on 127.0.0.1:80 when it is free; otherwise the name works with the port, and localhost:<port> always works. --connect --port80 <on\|off> controls port 80, --connect --hosts <add\|remove\|status> manages an optional hosts file entry, and --connect --list says why port 80 is not used. Open tabs, unsent drafts and the theme on localhost:<port> don't carry over to the new address (WI#022). |

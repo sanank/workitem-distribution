@@ -70,6 +70,7 @@ const PROJECT_ROUTES = [
   { re: /^\/graph$/, nav: "graph", load: () => import("./views/graph.js") },
   { re: /^\/tokens$/, nav: "tokens", load: () => import("./views/tokens.js") },
   { re: /^\/chat$/, nav: "chat", live: false, load: () => import("./views/chat.js") },
+  { re: /^\/chat\/([^/]+)$/, nav: "chat", live: false, load: () => import("./views/chat.js") },
   { re: /^\/plan$/, nav: "plan", load: () => import("./views/plan.js") },
   { re: /^\/lab$/, nav: "docs", load: () => import("./views/lab.js") },
   { re: /^\/lab\/([^/]+)$/, nav: "docs", live: false, self: true, load: () => import("./views/lab.js") },
@@ -82,6 +83,7 @@ const HOME_ROUTES = [
   { re: /^\/projects$/, nav: "home", load: () => import("./views/home.js") },
   { re: /^\/doc$/, nav: "guide", load: () => import("./views/guide.js") },
   { re: /^\/ask$/, nav: "ask", live: false, load: () => import("./views/ask.js") },
+  { re: /^\/ask\/([^/]+)$/, nav: "ask", live: false, load: () => import("./views/ask.js") },
 ];
 
 const view = document.getElementById("view");
@@ -156,7 +158,8 @@ document.addEventListener("click", (e) => {
   if (!a) return;
   e.preventDefault();
   // Markdown headings render with an "h-" prefix; spec links (#init-flow) name the bare slug
-  const el = document.getElementById(a.dataset.anchor) || document.getElementById("h-" + a.dataset.anchor);
+  const name = a.dataset.anchor;
+  const el = document.getElementById(name) || document.getElementById("h-" + name) || document.querySelector(`[data-slug="${CSS.escape(name)}"]`);
   if (!el) return;
   // Open any collapsed section that holds the target
   for (let p = el.parentElement; p; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;
@@ -216,11 +219,14 @@ document.getElementById("global-search").addEventListener("submit", (e) => {
 });
 
 // --- Project switcher ---
-// Switching keeps list pages (#/docs, #/workitems, ...) and drops detail pages,
-// whose ids belong to the previous project.
+// Switching keeps list pages (#/docs, #/workitems, ...) and an open chat, and drops
+// detail pages, whose ids belong to the previous project.
 function sectionHash() {
   const { path } = parseHash();
-  const top = path.match(/^\/(workitems|docs|graph|tokens|chat|search)$/);
+  const chat = path.match(/^\/(?:chat|ask)\/([^/]+)$/);
+  if (chat) return `#/chat/${chat[1]}`; // stay in the same chat
+  if (path === "/chat") return "#/chat";
+  const top = path.match(/^\/(workitems|docs|graph|tokens|search)$/);
   return top ? `#/${top[1]}` : "#/";
 }
 
@@ -248,7 +254,10 @@ async function setupSwitcher() {
       class: "project-switch",
       onchange: (e) => {
         const v = e.target.value;
-        location.href = v === "__all" ? "/#/" : projectUrl(v, sectionHash());
+        if (v === "__all") return (location.href = "/#/");
+        // An open chat refuses while the agent is answering (lib/scratch.js)
+        if (!window.dispatchEvent(new CustomEvent("connect-switch-project", { cancelable: true }))) return (e.target.value = PROJECT_ID || "");
+        location.href = projectUrl(v, sectionHash());
       },
     },
     current ? null : h("option", { value: "", selected: true }, "Choose a project…"),
@@ -434,7 +443,8 @@ const SHORTCUTS = [
   ["g g", "Workitem guide"],
   ["r", "Refresh this page"],
   ["[", "Collapse or expand the left navigation"],
-  ["@", "In a message to the agent: mention a project, workitem or doc (↑ ↓ to move, Enter or Tab to pick)"],
+  ["@", "In a message to the agent: mention a project, workitem, doc, plan or chat (↑ ↓ to move, Enter or Tab to pick)"],
+  ["/", "At the start of a message in a chat: commands, such as /mark and /plan; in a plan, /scratch"],
   ["?", "Show these shortcuts"],
   ["Esc", "Close a dialog or the navigation overlay"],
 ];

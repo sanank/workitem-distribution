@@ -2,7 +2,7 @@
 // Chat with the agent on the left; phase stepper, actions, lint and the live
 // draft preview (rich or document view) on the right.
 
-import { get, PROJECT_ID, reloadForNewToken } from "../lib/api.js";
+import { get, projectUrl, PROJECT_ID, reloadForNewToken } from "../lib/api.js";
 import { h, statusBadge, timeAgo, editorLink } from "../lib/dom.js";
 import { chatPanel } from "../lib/chatpanel.js";
 import { composer } from "../lib/composer.js";
@@ -132,7 +132,45 @@ async function workspace(id) {
     try {
       s = await get(`/api/plan/${encodeURIComponent(id)}`);
       drawSide();
+      drawLinks();
     } catch {}
+  };
+
+  // Where it came from, where the user is thinking about it, and which plans that led to
+  const links = h("div", {});
+  function drawLinks() {
+    const planLink = (p) => h("a", { href: p.project === PROJECT_ID ? `#/plan/${p.id}` : projectUrl(p.project, `#/plan/${p.id}`) }, p.title);
+    links.replaceChildren(
+      ...[
+        s.sources.length ? h("p", { class: "plan-from" }, "From ", s.sources.map((x, i) => [i ? ", " : "", sourceEl(x)])) : null,
+        s.ledTo.length ? h("p", { class: "plan-from" }, "Led to plan ", s.ledTo.map((p, i) => [i ? ", " : "", planLink(p)])) : null,
+        s.paused && s.status === "open" ? h("p", { class: "card callout plan-paused", role: "status" }, "Paused: thinking in ", h("a", { href: `#/chat/${s.paused.scratch}` }, s.paused.title), h("span", { class: "muted" }, " · you can go on here at any time")) : null,
+      ].filter(Boolean)
+    );
+  }
+
+  /** /scratch: think something through in a chat linked to this plan. */
+  const scratchCommand = {
+    name: "scratch",
+    icon: "chat",
+    description: "Think something through in a chat linked to this plan",
+    hint: "title (optional)",
+    get options() {
+      if (!s.scratches.length) return undefined; // nothing to choose: Enter opens a new one
+      return (arg) => {
+        const fresh = { icon: "chat", content: [h("strong", {}, arg ? `New chat “${arg}”` : "New chat")], value: arg };
+        const old = s.scratches
+          .filter((x) => x.title.toLowerCase().includes(arg.toLowerCase()))
+          .map((x) => ({ icon: "chat", content: [h("span", { class: "mention-title" }, `Reopen ${x.title}`), h("span", { class: "muted" }, timeAgo(x.updatedAt))], value: `@scratch:${x.id}` }));
+        return arg ? [fresh, ...old] : [...old, fresh];
+      };
+    },
+    async run(arg) {
+      if (api.busy()) throw new Error("The agent is still answering. Try again when it is done.");
+      const again = /^@scratch:([a-z0-9-]+)$/.exec(arg);
+      const { id: chatId } = await send("POST", `/api/plan/${encodeURIComponent(id)}/scratch`, again ? { scratch: again[1] } : { title: arg });
+      location.hash = `#/chat/${chatId}`;
+    },
   };
 
   // Live refresh: the agent's draft writes show up as they happen
@@ -283,9 +321,9 @@ async function workspace(id) {
     endpoint: `/api/plan/${encodeURIComponent(id)}/message`,
     attachments: attachmentsRoute(id),
     mentions: "/api/mentions",
+    commands: [scratchCommand],
     sessionKey: `plan:${PROJECT_ID}:${id}`,
     draftKey: draftKey({ projId: PROJECT_ID, view: "plan", field: "message", session: id }),
-    serverSession: true,
     history: s.messages,
     compact: true,
     intro: "",
@@ -296,6 +334,7 @@ async function workspace(id) {
     onReady: (a) => (api = a),
   });
   drawSide();
+  drawLinks();
 
   // A new session starts by sending the task description as the first message
   const autostart = sessionStorage.getItem(`plan-autostart:${id}`);
@@ -304,6 +343,21 @@ async function workspace(id) {
     sessionStorage.removeItem(`plan-autostart:${id}`);
     const first = `${s.title ? `Title: ${s.title}\n\n` : ""}${s.description}`;
     queueMicrotask(() => api && api.ask(first, extra, shown));
+  }
+  if ((s.waiting || []).length && s.status === "open") queueMicrotask(sendWaiting);
+
+  /** What a scratch gave this plan (/plan) goes to the agent now, once: the server refuses a second time. */
+  async function sendWaiting() {
+    const text = s.waiting.map((w) => w.text).join("\n\n");
+    const shown = { attachments: s.waiting.flatMap((w) => w.attachments), links: s.waiting.flatMap((w) => w.links) };
+    if (!api || (await api.ask(text, { waiting: true }, shown))) return;
+    try {
+      const fresh = await get(`/api/plan/${encodeURIComponent(id)}`);
+      if ((fresh.waiting || []).length) return; // not delivered: the error is shown, and it is sent next time
+      s = fresh; // another tab was first
+      api.show(s.messages);
+      drawSide();
+    } catch {}
   }
 
   return h(
@@ -317,6 +371,7 @@ async function workspace(id) {
       statusBadge(s.status === "confirmed" ? "complete" : "in-progress"),
       h("span", { class: "muted" }, `$${(s.costUsd || 0).toFixed(2)} so far`)
     ),
+    links,
     h(
       "details",
       { class: "task-desc" },
@@ -325,4 +380,12 @@ async function workspace(id) {
     ),
     h("div", { class: "plan-grid" }, h("section", { class: "card plan-chat" }, chat), h("section", { class: "plan-right" }, right))
   );
+}
+
+/** A scratch this plan came from: "Checkout ideas: login · pricing", each a link while it is there. */
+function sourceEl(x) {
+  const open = `#/chat/${x.scratch}`;
+  const name = x.available ? h("a", { href: open }, x.title) : h("span", {}, x.title);
+  const topic = (t) => (t.available ? h("a", { href: `${open}?topic=${t.id}` }, t.label) : t.label);
+  return [name, x.topics.length ? ": " : null, x.topics.map((t, i) => [i ? " · " : "", topic(t)]), x.available ? null : h("span", { class: "muted" }, " (scratch deleted)")];
 }

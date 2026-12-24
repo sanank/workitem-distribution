@@ -31,6 +31,24 @@ function readJson(file) {
   }
 }
 
+/** The sessions in a folder of session folders. */
+function readSessions(root) {
+  let names;
+  try {
+    names = fs.readdirSync(root);
+  } catch {
+    return [];
+  }
+  return names.filter(isSessionId).map((id) => readJson(path.join(root, id, "session.json"))).filter(Boolean);
+}
+
+/** What to call a session: its title, or the first words of its description. */
+function sessionTitle(s) {
+  if (s.title) return s.title;
+  const line = String(s.description || "").split("\n").map((l) => l.replace(/^[#>*\s-]+/, "").trim()).find(Boolean) || "New workitem";
+  return line.length > 60 ? `${line.slice(0, 60).trimEnd()}…` : line;
+}
+
 /** Write JSON via temp file + rename so readers never see half a file. */
 function writeJsonAtomic(file, data) {
   const tmp = `${file}.${process.pid}.tmp`;
@@ -86,4 +104,4 @@ function ensureScratchIgnored(wiRoot) {
   if (need.length) fs.writeFileSync(gi, (have && !have.endsWith("\n") ? have + "\n" : have) + need.join("\n") + "\n");
 }
 
-module.exports = { newSessionId, isSessionId, readJson, writeJsonAtomic, createLock, ensureScratchIgnored, pidAlive };
+module.exports = { newSessionId, isSessionId, readSessions, sessionTitle, readJson, writeJsonAtomic, createLock, ensureScratchIgnored, pidAlive };

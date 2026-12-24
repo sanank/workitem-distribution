@@ -1,10 +1,10 @@
 {
   "name": "workitem",
-  "version": "1.12.1",
-  "commit": "f061f6140f2d8e7eeda4d742de12b330c089fe34",
-  "builtAt": "2026-12-24T13:55:12.311Z",
+  "version": "1.13.0",
+  "commit": "8edfaa664be0a7923f439ebe11716d9793b22411",
+  "builtAt": "2026-12-24T17:01:34.982Z",
   "date": "2026-12-24",
-  "notes": "Fixes: --help or -h with any command prints the help and runs nothing; the guard allows the listing forms of git branch and ignores output redirections; the \"Restored unsent text\" hint goes away once the text is sent; connect.json is never seen half-written; --commit includes ledger.jsonl (WI#030)",
+  "notes": "Scratch: every chat in the web view is saved on this machine and survives a reload, a closed tab and a server restart; it is kept for 7 days, or until you delete it. One chat can use several projects (WI#032). /mark names or skips parts of a chat, and topics get summaries on demand (WI#033). /plan turns topics into a plan, or updates one, through a summary you edit and approve; skipped parts never go along (WI#034). /scratch in a plan opens a linked chat to think something through, and /plan there takes the result back; @scratch and @plan let the agent read a chat or a plan (WI#035). Home and the Guide explain it (WI#031)",
   "files": [
     {
       "path": "SKILL.md",
@@ -72,11 +72,11 @@
     },
     {
       "path": "scripts/commands/version.js",
-      "sha256": "9ea7cf4a36a9fc6679ddaeceb57d7763cb2040a5cb66b3ae0dd832b9d120db0c"
+      "sha256": "dead104986ec52cf344bd306f08462f391e763ea70f41d529606c864af0ad995"
     },
     {
       "path": "scripts/connect/client/app.js",
-      "sha256": "d23d88f073e3063e324ee657c299807dcad0cb2c5b7a37dcc8ac1798ef56931d"
+      "sha256": "231895d15908117daedf129fafcd917bc9c0ce6a0b7e07377cd83a107cfb2be3"
     },
     {
       "path": "scripts/connect/client/favicon.ico",
@@ -84,15 +84,15 @@
     },
     {
       "path": "scripts/connect/client/index.html",
-      "sha256": "dd0968eea13f145f8592ac47a7d7a186fd46b52c69247d819217d7aee57570a2"
+      "sha256": "5b7d2d2918609c114daf25e78c641a861aee86db33224505614293e443b13f84"
     },
     {
       "path": "scripts/connect/client/lib/api.js",
-      "sha256": "9a25b43a68358deade74e22f29edfd5c9434715237c4456f2751fd18b91956eb"
+      "sha256": "83b7e42efd607404ad4e6421d0357158d7f39d9b5084194908b333d7fc54b226"
     },
     {
       "path": "scripts/connect/client/lib/attachments.js",
-      "sha256": "6aa9701bb84b016f70090a1a36f8dc6e2de2b3dd33e901beb8d5e241f5d1c538"
+      "sha256": "7c185b4f35ca023ed5c1f9f4c269f13b9a1bef440079b0adb45271a318a5cfd2"
     },
     {
       "path": "scripts/connect/client/lib/charts.js",
@@ -100,7 +100,15 @@
     },
     {
       "path": "scripts/connect/client/lib/chatpanel.js",
-      "sha256": "31562dc9239843c0df22ac48c261446a3d91a91acef51becacde06d3ade59283"
+      "sha256": "d47cf73eb660d7b4c0d2ffdd0e1d7e0d1daa7295b63532043d237fa7aea8fd2b"
+    },
+    {
+      "path": "scripts/connect/client/lib/command-text.js",
+      "sha256": "6304c1934dabd849048b37a729371d4e41c30bcd74b46d6c6f4e5fcb96607bb0"
+    },
+    {
+      "path": "scripts/connect/client/lib/commands.js",
+      "sha256": "574ad18fe2d31376860ffa2bba4abda909d9743f734b98b0936f3c2d531b924a"
     },
     {
       "path": "scripts/connect/client/lib/composer.js",
@@ -116,7 +124,7 @@
     },
     {
       "path": "scripts/connect/client/lib/drafts.js",
-      "sha256": "6f0e2f808c056d5df2465d34b8a7328a9f4775494a84adf1fe08e4f6af470787"
+      "sha256": "1ea1f88ab12511db35296d9b8df69c2a68717ca6c9473a3aa901c70172100963"
     },
     {
       "path": "scripts/connect/client/lib/handoff.js",
@@ -124,7 +132,7 @@
     },
     {
       "path": "scripts/connect/client/lib/icons.js",
-      "sha256": "18857666448d99d53a912ad823e14a3c5b9cf621826406c03d4d929eb5515de1"
+      "sha256": "b7644cd18c2388a434b8ba98e380267b56321f5128a24d1e644e6a5360d348b3"
     },
     {
       "path": "scripts/connect/client/lib/lifetime.js",
@@ -132,15 +140,31 @@
     },
     {
       "path": "scripts/connect/client/lib/markdown.js",
-      "sha256": "6cd7f0cdba777433710f79f0894f2b74d6e8afb55058416a611a1dc74af36627"
+      "sha256": "444c386ce29ddc6ce24451debfa55104010c2c41b14ffc619696f4809edbe726"
+    },
+    {
+      "path": "scripts/connect/client/lib/marks.js",
+      "sha256": "e42fc7953ea40af49abcbb96c42c5aa470b51f993df05b35029f495228c41571"
     },
     {
       "path": "scripts/connect/client/lib/mentions.js",
-      "sha256": "a478b5c2de014d8b3e98979d4820685abcc586baf78eee2d66a032c3b6260cce"
+      "sha256": "935065bf61f547bbd7c90172cab63af918dac4b011a86cc136eb7bb77e84588e"
     },
     {
       "path": "scripts/connect/client/lib/nav.js",
       "sha256": "bb90c1ff7e40dfc31b2018b5730e5d0e15b53d6088e9879c0ccb412ac1e8564b"
+    },
+    {
+      "path": "scripts/connect/client/lib/picker.js",
+      "sha256": "066db9d43d1ff98638d329206a6098eb7e3bd5863bd60c7902dc8a6d2995c5fe"
+    },
+    {
+      "path": "scripts/connect/client/lib/plan-card.js",
+      "sha256": "d898f12368b8e09d3db4638f5032489e9aa203bf2d8a07748e956262703eb939"
+    },
+    {
+      "path": "scripts/connect/client/lib/scratch.js",
+      "sha256": "4bbb895e9732173f55994d36793c26f169764f0580cac08e027142e64413faf3"
     },
     {
       "path": "scripts/connect/client/lib/settings.js",
@@ -188,15 +212,15 @@
     },
     {
       "path": "scripts/connect/client/styles.css",
-      "sha256": "1063756726facc70ebe7913b68a9b49c40ed6c83cfdc1080f8e95291550d936f"
+      "sha256": "4e567ac9b60a4c075e5025a58923bd9bbb26c209b40e43e6ad804f9fa53a5da0"
     },
     {
       "path": "scripts/connect/client/views/ask.js",
-      "sha256": "efd85e160f2b1f54bb7a0f3c922e08ae79175465bbf13b6b554f7f9c7262a66e"
+      "sha256": "666ee50bb12b75a6e4b636b281d4413e964f249e6c50685d8fa8ef15772d9966"
     },
     {
       "path": "scripts/connect/client/views/chat.js",
-      "sha256": "f5c618a4f77ec3bc9df116310701180cbd6ea8642e959d022df9291db54bfe1f"
+      "sha256": "2f2dc5a1b1fe3bed3fc84a3c9317a98f895ecac969fb0da115b9b85d277e2a86"
     },
     {
       "path": "scripts/connect/client/views/doc.js",
@@ -212,15 +236,15 @@
     },
     {
       "path": "scripts/connect/client/views/guide.js",
-      "sha256": "834358456eefdb590db396ac4cd0fea513f1a3653961863815b1c72060c63e62"
+      "sha256": "b2f48a4c8376dd51d8afa3eb836f34b8269693d9ef9469139b830ec0f645bf45"
     },
     {
       "path": "scripts/connect/client/views/home.js",
-      "sha256": "bcdf2b70b03e48c0450f7168c60ab106719a197dbc1c565639e7635e27cc24f2"
+      "sha256": "0db38160262034e6729ec40c8597433ab2e35429cd30634f977d51aecb535a9d"
     },
     {
       "path": "scripts/connect/client/views/lab.js",
-      "sha256": "2f21b6c3f56c373bd7d76b675c15d2c23e1771a11cde386ebd67107fb4c621e9"
+      "sha256": "736f67b2564f4d19355aa669ac4b3767b891e0063fa60e80dca870e435abe2ef"
     },
     {
       "path": "scripts/connect/client/views/overview.js",
@@ -228,7 +252,7 @@
     },
     {
       "path": "scripts/connect/client/views/plan.js",
-      "sha256": "e9eeb952f6e14cf1bd5e1cbadccdd5817392206b6ff2967168d45ab14b3a01a0"
+      "sha256": "967ccb5bc5d5aa7bb51b7e7ad4d8808daa82e3894dba88dbf99b91c877ab2d6d"
     },
     {
       "path": "scripts/connect/client/views/search.js",
@@ -236,7 +260,7 @@
     },
     {
       "path": "scripts/connect/client/views/tokens.js",
-      "sha256": "2ff35fff4d3ea52a372da45cd2f8b81fed99275b47708201a42d9cdfeabaae90"
+      "sha256": "005ffa081c50fb8c102cbf26181299f6a0c0cbc2bdd80c4bcbf55903444b6cbf"
     },
     {
       "path": "scripts/connect/client/views/workitem.js",
@@ -248,11 +272,11 @@
     },
     {
       "path": "scripts/connect/server/attachments.js",
-      "sha256": "5b04598329f537b673eb93678c2a16416a8fdd9d0d79ae888ce4058faf5bab7e"
+      "sha256": "9f10b61bcf6805c1b6062193a951b9863964fce3107b400a7ee847cd516bc4e6"
     },
     {
       "path": "scripts/connect/server/chat.js",
-      "sha256": "622c1284b4017d2272d97c076e17823c788829e4b3c38b530d8151686b1ad522"
+      "sha256": "5828f0478aeea69759b10cef17f4c60c61c1901b8c04ee424532a5ee0d68dbd5"
     },
     {
       "path": "scripts/connect/server/connect-session.js",
@@ -264,7 +288,7 @@
     },
     {
       "path": "scripts/connect/server/hub.js",
-      "sha256": "71b4e8c63cafd76c1888b4dcfb4ddfe176b354fee5c484db306765c9b176bdef"
+      "sha256": "d30320589fcb49e9eeb7c2dfbe7c02370c3379a008140e8133356759d8eb90ae"
     },
     {
       "path": "scripts/connect/server/index.js",
@@ -283,20 +307,40 @@
       "sha256": "da2e9e28e2a76d7d0c0cb0526c271d27080cc595b027c164fea4ce322b27b26e"
     },
     {
+      "path": "scripts/connect/server/marks.js",
+      "sha256": "23934521c3e0eb145a3378cd35ddeaef2899e7a33c6e550c853be3732f147862"
+    },
+    {
       "path": "scripts/connect/server/mentions.js",
-      "sha256": "e72de8c58c213f6cc3cca043c390ff8e1e00afb868389d2cfaeddc9274b0a18b"
+      "sha256": "5f3dbaa7c5280d61f5558b5157f4b7cc254c01f774a5fcdcb50dfaebaab318d5"
     },
     {
       "path": "scripts/connect/server/plan.js",
-      "sha256": "48ec98aa0ebb778e8e4e1a6b340e9bfcaaff1ee416842021154ab896fe794e90"
+      "sha256": "04bcf9aca30e643dadf1c5b5969ed4acb5abd9ac3bc23e7449a7d14fff9afbba"
     },
     {
       "path": "scripts/connect/server/routes.js",
-      "sha256": "07d10389098bbd82069cb3f51f9f22794dc7af4e3b01cbb30c0fe639b7ad72c2"
+      "sha256": "f460eed3e971b50bd9af674c95b9ccf2910830a66732308babd1423bcba76e8b"
+    },
+    {
+      "path": "scripts/connect/server/scratch-mention.js",
+      "sha256": "c08b9e023015390cba5defaf3042852100f4adec4b1ed7886232625302817aa2"
+    },
+    {
+      "path": "scripts/connect/server/scratch-plan.js",
+      "sha256": "e2f90e0e4871298fc30dda9936333a8e5e7d1aeece6a3da0bc6f1ec1e1cdc725"
+    },
+    {
+      "path": "scripts/connect/server/scratch.js",
+      "sha256": "7d3349fc4b6890ad0513e5665d06d46df37138eacfb89bcbd9cea1891bed6944"
     },
     {
       "path": "scripts/connect/server/session-store.js",
-      "sha256": "3f17685a63728521babe8263095af11d2785d5c529bfaec49c4de87eb38577f6"
+      "sha256": "4dc11044a073ddb9600f4cbe3853318a57021b97fa174b1b6adef09f340f4e7f"
+    },
+    {
+      "path": "scripts/connect/server/summary.js",
+      "sha256": "19aed33729fa0ff037bb6a2d02345f90b9b29518af887f6b8993ff0673191d02"
     },
     {
       "path": "scripts/connect/server/tokens.js",
@@ -304,7 +348,7 @@
     },
     {
       "path": "scripts/connect/server/tool.js",
-      "sha256": "d179553a350e5cc45aeb775c6b84d7dcf3267899fa2b63822ee5ce98dfd96280"
+      "sha256": "62dbeea845ed621e2bf8a481df9feff7977efa5d87756d46d4d999fbb65e9efc"
     },
     {
       "path": "scripts/connect/server/wi-structure.js",
@@ -332,7 +376,7 @@
     },
     {
       "path": "scripts/skill/workitem.md",
-      "sha256": "a80a048660a353e8fbdeb33bfd948dc0d287df5467682ee4450d9e9b6bfdf47c"
+      "sha256": "f34216afaabba0eedd06edd6d591d62f2851b69c75aeb7056ce2b330ea8d4f88"
     },
     {
       "path": "scripts/templates/v1.0.0/example.md",

@@ -620,9 +620,9 @@ The portal answers at `http://workitem.localhost/`. The name needs no DNS or hos
 
 | Page | Content |
 | --- | --- |
-| Projects (`#/`) | Every registered project (name, id, folder, last opened), then **Workitem**: what the tool is, the flow, main commands with copy buttons, *Read more* and *Ask about Workitem* |
-| Guide (`#/doc`) | This spec (its § Commands is the command reference), with a contents list |
-| Ask about Workitem (`#/ask`) | Chat about the tool itself; runs `claude -p` in the tool folder with read-only tools |
+| Projects (`#/`) | Every registered project (name, id, folder, last opened), then **Workitem**: what the tool is, the flow, what it offers (Scratch links to its section in the Guide), main commands with copy buttons, *Read more* and *Ask about Workitem* |
+| Guide (`#/doc`) | This spec (its § Commands is the command reference), with a contents list; `#/doc?section=scratch` opens a section |
+| Ask the agent (`#/ask`, `#/ask/<scratch>`) | A general saved chat ([Scratch](#scratch)) that can also answer questions about Workitem from this spec. The *Ask about Workitem* buttons open it |
 
 **Project** (`?projId=<id>`):
 
@@ -635,7 +635,7 @@ The portal answers at `http://workitem.localhost/`. The name needs no DNS or hos
 | Search | All words must match; every WI file and the latest draft of every doc | WI files, `doc/` |
 | Project graph | Module dependency graph, WI execution chains (prev/next), external dependencies | `project-graph.json`, WI headers |
 | Token usage | Tokens by WI, by day and by session; chart or table | Claude Code transcripts in `~/.claude/projects/<encoded project path>/` |
-| Ask the agent | Chat about past work and project knowledge; `#/chat?ask=<text>` pre-fills it | local `claude -p` |
+| Ask the agent (`#/chat`, `#/chat/<scratch>`) | Saved chats about past work and project knowledge ([Scratch](#scratch)); `#/chat?ask=<text>` starts a new one with that text | local `claude -p` |
 
 ### Rich WI view
 Built from the WI format itself (the linter's parsers, `connect/server/wi-structure.js`):
@@ -654,9 +654,9 @@ Built from the WI format itself (the linter's parsers, `connect/server/wi-struct
 - **Live refresh:** while a page for a project is open, the server watches that project's `.workitems/` (changes inside `.git/` are ignored) and pushes `changed` on the page's presence stream (debounced). The page re-renders in place, keeping scroll position and expanded sections. Chat, search and pages where you are typing show an **Updated — refresh** button instead. **↻** (or `r`) refreshes by hand.
 - **Settings (⚙, per browser):** editor for "Open in editor" and project-file links — VS Code, VS Code Insiders, Cursor, Windsurf, Zed, JetBrains, or *copy the path*; live refresh on/off; collapse the left navigation on/off.
 - **Left navigation:** every link has an icon. The toggle at the bottom of the nav (or `[`) collapses it to an icon rail (labels become tooltips and stay readable by screen readers) and expands it again; the choice is kept per browser and applied before first paint. Below 900px wide the nav is always the rail, and the toggle opens the full nav as an overlay that closes on a link click, Esc or a click outside (not saved).
-- **Keyboard (`?` lists them):** `/` search · `g o` overview · `g w` workitems · `g d` docs · `g p` graph · `g t` tokens · `g a` ask · `g h` home · `g g` guide · `r` refresh · `[` collapse/expand the left nav · `Esc` close a dialog or the nav overlay. In the `@` mention picker: `↑`/`↓` move · `Enter` or `Tab` pick · `Esc` close; `Enter` doesn't send while the picker is open.
+- **Keyboard (`?` lists them):** `/` search · `g o` overview · `g w` workitems · `g d` docs · `g p` graph · `g t` tokens · `g a` ask · `g h` home · `g g` guide · `r` refresh · `[` collapse/expand the left nav · `Esc` close a dialog or the nav overlay. In the `@` mention picker: `↑`/`↓` move · `Enter` or `Tab` pick · `Esc` close; `Enter` doesn't send while the picker is open. The list of `/` commands in a scratch or a plan has the same keys.
 - **Docs "Mentioned in":** WIs whose text mentions the doc's slug, title or package name as a whole word (case-insensitive).
-- **Unsent text autosave** (`connect/client/lib/drafts.js`): every chat box (Ask, project chat, planning and Lab conversations) and the new-plan description and new-Lab brief are saved while you type (500 ms debounce, and when the tab is hidden or closed) under a stable key `connect-draft:<projId|home>:<view>:<field>[:<session id>]`. After a refresh the text comes back into an empty field with "Restored unsent text · Discard" (a prefilled "Ask about this" question wins). A draft is cleared once the server accepts the message (or the plan/Lab session is created); if a send fails, the text goes back into the box. Drafts older than 7 days are pruned; text over 100 KB is not saved.
+- **Unsent text autosave** (`connect/client/lib/drafts.js`): every chat box (scratches, planning and Lab conversations) and the new-plan description and new-Lab brief are saved while you type (500 ms debounce, and when the tab is hidden or closed) under a stable key `connect-draft:<projId|home|scratch>:<view>:<field>[:<session or scratch id>]`, so every scratch has its own. After a refresh the text comes back into an empty field with "Restored unsent text · Discard" (a prefilled "Ask about this" question wins). A draft is cleared once the server accepts the message (or the plan/Lab session is created); if a send fails, the text goes back into the box. Drafts older than 7 days are pruned; text over 100 KB is not saved.
 - **Message composer** (`connect/client/lib/composer.js`): the input of every chat box and of the new-plan description. In a chat, Enter sends and Shift+Enter adds a new line; in the plan description Enter adds a new line and the button submits. Attachments and mentions plug into it (next section).
 - **One tab per project:** `--connect` opens the page with `&launch=<nonce>`. The new tab asks on `BroadcastChannel("workitem-connect")` for a tab with the same project (or the home page); an open tab answers within 500 ms, reconnects its presence, flashes its title and focuses itself where the browser allows, and the new tab closes itself. If the browser refuses to close it, it shows "Already open in another tab" with **Use this tab instead**. With no answer the new tab drops `launch` from its URL and carries on (`connect/client/lib/handoff.js`).
 
@@ -666,14 +666,16 @@ Built from the WI format itself (the linter's parsers, `connect/server/wi-struct
 | --- | --- | --- |
 | **Click to copy** | A copy button on every rendered code block and outermost quote: chats, WI rich and document views, docs, guide, plan drafts, KB Lab. "Copy message" on chat messages copies the markdown source | available |
 | **Collapsible navigation** | The left nav of the project and home pages, with an icon per link ([Live refresh, settings, shortcuts](#live-refresh-settings-shortcuts)) | available |
-| **Attachments** | Project chat, tool chat, plan chat and the new-plan description: files (Attach button, paste a screenshot, drag and drop) and `http(s)` links, shown as removable chips. The agent gets the files' paths and reads them; links are references only, it has no web access | available |
-| **`@` mentions** | The same inputs: `@` opens a picker of registered projects, this project's WIs and its docs; `@<project>/` lists that project's WIs and docs. Tokens: `@WI#NNN`, `@doc:<slug>`, `@project:<projId>`, `@<projId>/WI#NNN`, `@<projId>/doc:<slug>` (project numbers; typed by hand works too; not inside code). The server gives the agent the paths, and read access to another project's `.workitems/` (never its code) for that turn; a planning session keeps it. Sent mentions show as links | available |
+| **Attachments** | Every scratch, the plan chat and the new-plan description: files (Attach button, paste a screenshot, drag and drop) and `http(s)` links, shown as removable chips. The agent gets the files' paths and reads them; links are references only, it has no web access | available |
+| **`@` mentions** | The same inputs: `@` opens a picker of registered projects, this project's WIs, docs and plans (open ones first; in a scratch also the plans of its attached projects), and scratches with their topics; `@<project>/` lists that project's. Tokens: `@WI#NNN`, `@doc:<slug>`, `@project:<projId>`, `@plan:<session>` (a planning session), `@<projId>/WI#NNN`, `@<projId>/doc:<slug>`, `@<projId>/plan:<session>`, `@scratch:<id>`, `@scratch:<id>#<topic id>` (project numbers; typed by hand works too; not inside code). What a scratch or plan mention gives: [Mention a chat or a plan](#mention-a-chat-or-a-plan). The server gives the agent the paths, and read access to another project's `.workitems/` (never its code) for that turn; a planning session keeps it, and in a scratch `@project:<projId>` attaches the project. Sent mentions show as links | available |
 
 Files are uploaded as soon as they are added (on the new-plan form: when planning starts).
 
 ### Planning (`#/plan`)
 Plan a new WI with the agent in the page: **Plan → Debate → Draft → Review → Confirm**.
 
+- **From a chat:** `/plan` in a scratch starts a plan from its topics, or adds to an open one ([From a chat to a plan](#from-a-chat-to-a-plan)). What was approved there waits in `session.json` (`waiting`) and is sent once, when the plan is opened; until then Confirm is refused. `sources/<scratch>.md` in the session folder holds the messages behind it, and `sources` in `session.json` which ones the plan has. The agent is told not to cite them.
+- **To a chat:** `/scratch [title]` in the message box opens a chat to think something through, and `/plan` there comes back ([From a plan to a chat, and back](#from-a-plan-to-a-chat-and-back)). Meanwhile the plan shows "Paused: thinking in …" (`paused` in `session.json`). It is a notice, not a lock: messages, drafts and Confirm keep working.
 - **Start:** title (optional) and task description. The description is sent as the first message and kept verbatim for `Annexure/Task Description`.
 - **Attachments:** files and links added to the description or the chat are listed in the draft's `Annexure/Attachments`, never merged into the verbatim Task Description. Confirm copies the files a draft links to into `[yyyymmdd]/NNN_assets/`, rewrites the links and commits them with the WI; *Discard* deletes them.
 - **Debate:** the agent offers approaches as a `wi-options` block (cards with pros/cons and a recommendation) and quick questions as `wi-question` blocks (buttons). A click is sent as the user's reply. Only the latest unanswered block is clickable.
@@ -686,21 +688,29 @@ Plan a new WI with the agent in the page: **Plan → Debate → Draft → Review
 - Today a session plans a WI (`kind: "wi"`); epics, stories and a kanban board are planned as further kinds.
 
 ### Token attribution
-Usage is counted once per API response (transcripts repeat a response across lines). Within a session, a response counts toward the `WI#NNN` most recently mentioned in a user message or the agent's text; before any mention it is unattributed. This is a heuristic and the page says so.
+Usage is counted once per API response (transcripts repeat a response across lines). Within a session, a response counts toward the `WI#NNN` most recently mentioned in a user message or the agent's text; before any mention it is unattributed. This is a heuristic and the page says so. The page counts the sessions that ran in the project's folder; chats, plans and the KB Lab run in their own folders and show their own cost instead.
 
 ### Chat
-- Runs `claude -p --output-format stream-json` in the project root with `--allowedTools Read,Glob,Grep`, Bash/Write/Edit/web tools disallowed, and `--strict-mcp-config` (no MCP servers). A system prompt describes the `.workitems/` layout.
-- Follow-ups resume the same Claude Code session (`--resume`). "New chat" starts a fresh one.
+Every chat is a saved scratch: what the user sees is in [Scratch](#scratch). How it runs (`connect/server/scratch.js`):
+- Each turn runs `claude -p --output-format stream-json` in the scratch's own folder with `--allowedTools Read,Glob,Grep`, Bash/Write/Edit/web tools disallowed, and `--strict-mcp-config` (no MCP servers). `--add-dir` gives read access to the current project's folder and to the `.workitems/` of every attached project; on Home, to the tool's folder. The system prompt names them and describes the `.workitems/` layout.
+- The server saves the user's message before the agent starts and the answer when it ends. Follow-ups resume the same Claude Code session (`--resume`), whose id stays on the server.
+- Claude Code deletes old sessions (after 30 days by default). When resuming fails because the session is missing, the server starts a new one once, in the same request, with the summaries of the chat's topics, the latest messages (up to 20, or 30,000 characters) and the path of `messages.jsonl`; the chat shows "Continued in a new agent session". Other errors are shown as they are.
+- One turn at a time per scratch (`.agent.lock`): a second tab gets "The agent is still working", and deleting is refused meanwhile. Closing the page or *Stop* ends the agent; what was answered so far is saved as "Stopped".
+- Routes, the same for Home and project pages (`?projId=` is the page's project): `GET`/`POST /api/scratch`, `GET`/`POST`/`DELETE /api/scratch/:id` (`POST`: `title`, `keep`), `POST …/projects`, `DELETE …/projects/:projId`, `POST …/message`, `…/attachments`; for marks `POST …/marks` (`label`, `after`: a message id), `POST`/`DELETE …/marks/:line`, `POST …/topics/:topic` (`label`) and `POST …/topics/:topic/summary`; for `/plan` `POST …/plan-text` (the summary; creates nothing), `POST …/plans` (a new plan or an update), `POST …/plans/link` and `DELETE …/plans/:projId/:session` (`connect/server/scratch-plan.js`). `/scratch` in a plan is `POST /api/plan/:id/scratch` (`title`, or `scratch` to reopen one).
+- A mentioned scratch is copied, without its skipped parts, to `mentioned/` in the folder of the chat or planning session that mentions it (`connect/server/scratch-mention.js`), again with every mention. The agent gets the path of the copy.
+- For a linked plan the scratch keeps the brief and what its agent has seen of the plan (number of messages, hashes of the drafts). The next message tells the agent what is new.
+- Topic summaries (`connect/server/summary.js`) are separate runs with `--tools ""` and `--no-session-persistence`; a very long topic is read in parts. They go on when the page is closed.
 - Uses the user's Claude Code login; each answer is billed like any Claude Code request. Override the binary with `WORKITEM_CLAUDE_BIN`.
 
 ### Security
 - Binds to `127.0.0.1` only: the main port, plus port 80 for the [named URL](#named-url) when it is free (same handler, token and checks). Rejects requests whose `Host` is not localhost or exactly `workitem.localhost` — no wildcard, so other `*.localhost` names get 403 (DNS rebinding).
-- Every agent the web view starts (project chat, tool chat, planning) runs `claude -p --restricted`: your user/project/local Claude settings are ignored (so the project's `Write(.workitems/*)` / `Bash(...)` allow rules don't apply), command-running tools are removed, and file tools are confined to its working folders. The chats get only Read/Glob/Grep; planning additionally gets `Edit` inside its own draft folder.
+- Every agent the web view starts (chats, planning, KB Lab) runs `claude -p --restricted`: your user/project/local Claude settings are ignored (so the project's `Write(.workitems/*)` / `Bash(...)` allow rules don't apply), command-running tools are removed, and file tools are confined to its working folders. The chats get only Read/Glob/Grep; planning additionally gets `Edit` inside its own draft folder.
 - Every `/api` call needs the connect token injected into the page; other sites cannot read the page, so they cannot call the API.
 - The token **persists** in `~/.workitem/connect-session.json` (user-only permissions, same trust level as `projects.json`) with the last port, so a restart keeps open tabs working. This does not widen exposure: the server still binds to 127.0.0.1 and checks `Host`. `--connect --reset-token` revokes it: a new token, a running server restarts on the same port, open pages reload once. `--connect --stop` keeps it.
 - Project routes need `?projId=`; unknown ids get 404, moved/deleted projects 410.
-- Read-only: no endpoint writes to `.workitems/` or the project, except planning (its session folder, and the WI files on Confirm) and the KB Lab.
-- **Attachment uploads** are the only routes that store a user's files: `POST /api/plan/:id/attachments`, `POST /api/chat/attachments` and `POST /api/tool/chat/attachments` (`DELETE …/:attId` removes one that wasn't sent, `GET …/:attId` shows one). Plan uploads go to `.workitems/drafts/<session>/attachments/`; chat uploads to `~/.workitem/attachments/<projId or "tool">/<chatKey>/`, never into the project, deleted by "New chat" and pruned after 7 days. Limits: 10 MB per file, 10 files and 25 MB per message, and an allow-list of image, text, data and source types. They need the same token, `Host` and project checks as every route. Files are sent back with `nosniff`; only images are shown in the page, everything else is a download. `GET /api/workitems/:id/assets/:file` serves only names that the WI's `NNN_assets/` folder lists.
+- Read-only: no endpoint writes to `.workitems/` or the project, except planning (its session folder, also from a scratch with `/plan` or a scratch mention, and the WI files on Confirm) and the KB Lab.
+- **Attachment uploads** are the only routes that store a user's files: `POST /api/plan/:id/attachments` and `POST /api/scratch/:id/attachments` (`DELETE …/:attId` removes one that wasn't sent, `GET …/:attId` shows one). Plan uploads go to `.workitems/drafts/<session>/attachments/`; chat uploads to `~/.workitem/scratchpads/<id>/attachments/`, never into the project, deleted with the scratch. Limits: 10 MB per file, 10 files and 25 MB per message, and an allow-list of image, text, data and source types. They need the same token and `Host` checks as every route. Files are sent back with `nosniff`; only images are shown in the page, everything else is a download. `GET /api/workitems/:id/assets/:file` serves only names that the WI's `NNN_assets/` folder lists.
+- **Scratches** are plain files in the user's `~/.workitem/scratchpads/`, on this machine only. Ids are checked before they become a path. An agent never gets the folder of another scratch, only a copy of what was mentioned, without the skipped parts; in planning that copy is in the session folder in `.workitems/drafts/`, and the agent is told not to name or link it.
 - Unsent-text drafts stay in the browser's `localStorage` — never sent to the server — and are pruned after 7 days.
 
 ### Code layout
@@ -715,17 +725,130 @@ connect/
 │   ├── routes.js      # API table — add routes here (e.g. cross-agent messaging, GUI planning)
 │   ├── data.js        # read-only views over .workitems/
 │   ├── tokens.js      # transcript parsing
-│   ├── chat.js        # claude -p bridge (server-sent events); project chat and tool chat
-│   ├── attachments.js # uploads for the chats and planning: limits, storage, prompt block
+│   ├── chat.js        # runs claude -p and streams it (server-sent events)
+│   ├── scratch.js     # saved chats: storage, lifespan, projects, messages
+│   ├── marks.js       # marks in a scratch: lines, sections, topics
+│   ├── summary.js     # topic summaries (an agent run without tools)
+│   ├── scratch-plan.js # /plan: from a scratch's topics to a new or linked plan; /scratch: from a plan to a scratch
+│   ├── scratch-mention.js # @scratch: names, the copy for the agent, the picker's list
+│   ├── attachments.js # uploads for scratches and planning: limits, storage, prompt block
 │   ├── mentions.js    # @ mentions: picker search, tokens → file paths for the agent
 │   ├── wi-structure.js # WI file → structured data for the rich view
-│   └── tool.js        # the tool itself: version, command reference, guide, tool-chat settings
+│   └── tool.js        # the tool itself: version, command reference, guide, what a Home chat knows about it
 └── client/            # native ES modules, no build step
     ├── index.html, styles.css, app.js (hash router)
-    ├── lib/           # api, dom helpers (copy, editor links), markdown + diff, charts, chat panel, composer + attachments + mentions
+    ├── lib/           # api, dom helpers (copy, editor links), markdown + diff, charts, chat panel, scratch (chat pages and their list), marks, plan card, composer + attachments + mentions + commands
     └── views/         # one module per page
 ```
 Run state (pid, port) is kept in the global workitem home, not in `.workitems/`. Registry helpers: `utils/registry.js`.
+
+---
+
+## Scratch
+
+A scratch is a chat that is saved. Every chat in the web view is one: **Ask the agent** on Home and in a project. It survives a reload, a closed tab and a server restart, and can be continued at any time.
+
+Think in it, mark the parts worth keeping, and turn them into a plan: **Think → Plan → Debate → Draft → Review → Implement**. Nothing becomes a plan or a workitem without your approval.
+
+### Recent and Scratchpads
+
+| List | Kept | How a chat gets there |
+| --- | --- | --- |
+| Recent | 7 days after the last message | Every new chat |
+| Scratchpads | Until you delete it | *Keep*, a named mark, `/plan`, a mention in another chat or a plan (`@scratch`), or opened from a plan with `/scratch` |
+
+- The list icon below the chat shows or hides both lists (remembered per browser; `Esc` closes them). Click a chat to continue it. Each one can be renamed, kept or not, and deleted; a filter finds one by its title or a topic. Its topics are listed with it, and a click on one opens the chat there.
+- *Stop keeping* moves a chat back to Recent with a new 7 days. A chat with named marks is always kept: remove them first.
+- The title is taken from the first message. *New chat* starts an empty one and deletes nothing; a chat is saved from its first message on.
+- "Ask about this" on a workitem or doc page starts a new scratch, short-lived like any other.
+- In one tab, *Ask the agent* returns to the last chat. Leaving the page during an answer and coming back in the same tab keeps showing it; closing the tab stops the agent and keeps what was answered so far.
+
+### Projects
+
+| Chat | The agent can read |
+| --- | --- |
+| Started in a project | That project: `.workitems/` and code. It is attached automatically |
+| Started on Home | Workitem's own spec. A general chat, without a project |
+
+- **Attach another project** by mentioning it: `@project:<projId>`, picked from the `@` list. The agent can then read its `.workitems/`, not its code, from that message on. The header shows the attached projects; each can be removed from the next message on, except the current one and those of a linked plan.
+- **The current project** is the project of the page a message is sent from. Writing in a chat from another project's page attaches that project and makes it the current one; only opening the chat changes nothing. The agent reads the code of the current project only.
+- **Switch** with `/project` or the project switcher at the top of the page: the page moves to that project and stays in the chat, with your unsent text. From the next message on, the agent can open the new project's code instead of the old one's, and the chat notes "Now in …". What it already read, it still knows. Switching is refused while the agent is answering.
+- Home lists every scratch with its projects, or "General", and opens it in its last current project. A project's page lists the ones it is attached to.
+- A project that was moved or deleted is left out, and the chat says so.
+- `@WI#012`, `@doc:react` and `@plan:<session>` mean the current project's item. They are saved with their project (`@shop-api-0fe185/WI#012`), so they keep their meaning when the chat goes on in another project.
+
+### Marks
+
+A mark is a line below an answer that closes the section above it, up to the previous mark. With a label it names the section, without one it skips it. A name used again adds that section to the same topic. Marks never change the messages.
+
+| To | Do |
+| --- | --- |
+| Name what was said since the last mark | `/mark login` |
+| Skip it | `/mark` |
+| Mark at an earlier point | *+ Mark* below an answer (hover, or reach it with `Tab`); leave the field empty to skip. Inside a named section, the part below keeps its name |
+| Change a label, move or remove a mark | Click its label; drag its handle, or use `↑` and `↓` on it, up to the marks before and after; `✕` |
+| Rename a topic | The pencil in **Topics**. All its sections change |
+
+- Example: the first two questions were small talk, the next three are worth keeping. Use *+ Mark* below the second answer and leave it empty, then `/mark login`: 1–2 are skipped, 3–5 are "login".
+- Labels are one line of at most 60 characters, without a comma or `@`. Upper and lower case make no difference.
+- Removing a mark joins its section to the one below. A topic goes with its last mark.
+- **Topics** (the label icon below the chat) lists them with their sections and what isn't marked yet; a click goes there. It opens by itself with the first mark.
+- **Summaries** are written on demand, by *Summarise* and *Refresh* in Topics: one agent call that reads only that topic's messages, without tools. A summary says when it is behind its topic. If the agent's session is lost, the new one gets the summaries too.
+
+### Commands
+
+Typed at the start of a message; `/` lists them. They act at once and are not sent to the agent. Anything else that starts with `/` is a normal message.
+
+| Command | What it does |
+| --- | --- |
+| `/mark [label]` | Names everything above, back to the previous mark; without a label, skips it |
+| `/project <project>` | Goes on in another project, in this chat |
+| `/plan [labels] [@plan]` | Turns topics into a plan, or updates one ([below](#from-a-chat-to-a-plan)) |
+
+In a plan's message box, `/scratch [title]` opens a chat linked to that plan ([below](#from-a-plan-to-a-chat-and-back)).
+
+These are not the terminal commands of [Commands](#commands).
+
+### From a chat to a plan
+
+| Typed | What opens |
+| --- | --- |
+| `/plan` | A list of the topics: tick one or more. The part that isn't marked yet can be ticked too, once you name it |
+| `/plan login, pricing` | The summary card with these topics. An unknown label opens the list |
+| `/plan [labels] @plan` | The same, for an open plan picked from the `@` list. The plan is linked to the chat at once, also when nothing is sent |
+
+- **The summary card** has one section per topic; missing and outdated summaries are written first (one agent call each). Edit the text and the title as you like: edits survive a reload, for 7 days. Nothing is created or sent before you press the main button. If the agent fails, try again or write the text yourself.
+- **Goes to:** *New plan*, or an open plan this chat started or is linked to. The text follows the choice: everything in the topics for a new plan, only what the plan doesn't have yet for an update. Your edits are kept for each.
+- **Start plan:** choose the project; the current one is preselected. The card stays open, so the same topics can start another plan. The plan's agent starts when you open the plan, even days later.
+- **Update:** the plan opens and its agent gets the text. Its drafts change only when the agent acts on it. While that agent is working, the update is refused and your text stays.
+- **What the plan gets:** the text you approved as its task description, and a copy of the chosen topics' messages for its agent to read. Skipped parts are never copied, and unmarked ones only on the way [back to the plan](#from-a-plan-to-a-chat-and-back) the chat was opened from. Files and links of those messages are listed on the card; untick what should not go along, because they can end up in a shared workitem.
+- **Links:** the plan shows "From <chat>: login · pricing". The chat lists its plans in **Topics**, with their state and the WIs they became; `✕` removes a link and leaves the plan as it is. Deleting the chat keeps its plans with everything they got.
+- `/plan` keeps the chat until you delete it, and attaches the plan's project. A workitem made from the plan doesn't name the chat.
+
+### From a plan to a chat, and back
+
+`/scratch [title]` in a plan opens a chat in the plan's project; without a title it is called "From <plan title>". If the plan already has linked chats, the list offers to reopen one.
+
+- **What the agent knows:** the first message carries a brief: the plan's title, its task description, its last 4 messages and your title. The card at the top of the chat shows it. The agent can also read the plan's drafts, conversation and attachments as they are now, and can't change them. When the plan went on in the meantime, it is told what is new.
+- **Back:** *Back to plan* or `/plan` opens the summary card with that plan chosen. It takes everything the plan doesn't have yet, marked or not; skipped parts never go along. `/plan login` takes only that topic. The plan's drafts stay as they are until its agent acts on the update.
+- **New plan** is always another choice. The first plan then shows "Led to plan …".
+- **A plan linked later** with `/plan @plan` can be read in the same way. The first time you choose the topics; after that `/plan` takes what is new in those, and the card lists other topics with news, not ticked.
+- **Several plans:** the one used last is chosen. A confirmed or discarded plan can't be chosen; the card says which workitems it became. If none is open, *New plan* is chosen.
+- **"Paused: thinking in …"** on the plan goes away when the plan gets a message or an update, when a new plan is started from the chat, or when the chat is deleted.
+
+### Mention a chat or a plan
+
+- `@scratch:<id>` lets the agent in another chat or a plan read a chat: the summaries of its topics and all messages that are not skipped. `@scratch:<id>#t1` gives one topic. Pick them from the `@` list, where a topic reads "Checkout ideas › login". The message shows today's names, also after a rename.
+- No summary is written for it. If one is missing or behind, the agent is told to read the messages.
+- Sending the message keeps the mentioned chat until you delete it. A mention of a deleted chat or topic is plain text.
+- `@plan:<session>` in a normal message only lets the agent read that plan: its description, conversation and drafts, or its workitems once it is confirmed. It makes no link.
+
+### Good to know
+
+- The agent in a scratch is read-only.
+- A summary costs one agent call. Marking, switching projects, linking and mentioning cost nothing by themselves.
+- Scratches stay on this machine, in `~/.workitem/scratchpads/<slug>-<6 hex>/`: `scratch.json`, `messages.jsonl` (one message per line), `marks.json`, `attachments/` and `mentioned/` (copies of mentioned chats). Nothing is written to a project, except to a plan you start, update or mention a chat in.
+- The row below the chat shows how long it is kept and what it has cost so far.
 
 ---
 

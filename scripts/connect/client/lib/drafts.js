@@ -84,6 +84,20 @@ export function clearDraft(key) {
   } catch {}
 }
 
+/** A field's draft gets another key (a new chat was given its id), also while it is being typed. */
+export function moveDraft(from, to) {
+  const b = bound.get(from);
+  if (b) {
+    bound.delete(from);
+    bound.set(to, b);
+    b.key = to;
+  }
+  const saved = readDraft(from);
+  if (!saved) return;
+  saveDraft(to, saved.text);
+  saveDraft(from, "");
+}
+
 /** Remove drafts older than 7 days. Returns how many were removed. */
 export function pruneDrafts() {
   const s = store();
@@ -144,7 +158,7 @@ export function bindDraft(el, key, opts = {}) {
     if (old.dirty) saveDraft(key, old.el.value);
     clearTimeout(old.timer);
   }
-  const b = { el, timer: null, dirty: false };
+  const b = { el, key, timer: null, dirty: false }; // moveDraft can change the key
   bound.set(key, b);
 
   let restored = false;
@@ -155,23 +169,23 @@ export function bindDraft(el, key, opts = {}) {
   }
 
   el.addEventListener("input", () => {
-    if (bound.get(key) !== b) return;
+    if (bound.get(b.key) !== b) return;
     b.dirty = true;
     clearTimeout(b.timer);
     b.timer = setTimeout(() => {
       b.timer = null;
       b.dirty = false;
-      saveDraft(key, el.value);
+      saveDraft(b.key, el.value);
     }, DEBOUNCE_MS);
   });
 
-  const binding = { restored, clear: () => clearDraft(key) };
-  if (restored && opts.hint !== false && globalThis.document && el.insertAdjacentElement) b.dropHint = showHint(el, key, opts.hintAfter || el);
+  const binding = { restored, clear: () => clearDraft(b.key) };
+  if (restored && opts.hint !== false && globalThis.document && el.insertAdjacentElement) b.dropHint = showHint(el, () => b.key, opts.hintAfter || el);
   return binding;
 }
 
 /** Show the hint. Returns a function that removes it, also when it is not on the page yet. */
-function showHint(el, key, after) {
+function showHint(el, keyOf, after) {
   const doc = globalThis.document;
   let dropped = false;
   const hint = doc.createElement("p");
@@ -182,7 +196,7 @@ function showHint(el, key, after) {
   discard.textContent = "Discard";
   discard.addEventListener("click", (e) => {
     e.preventDefault();
-    clearDraft(key);
+    clearDraft(keyOf());
     el.value = "";
     drop();
     el.focus();

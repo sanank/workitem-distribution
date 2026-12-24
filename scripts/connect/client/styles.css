@@ -334,6 +334,98 @@ mark { background: var(--accent-wash); color: var(--text); border-radius: 3px; p
 .chat form { display: flex; gap: 8px; padding-top: 10px; }
 .chat .composer { flex: 1; min-width: 0; }
 .chat textarea { display: block; width: 100%; resize: vertical; min-height: 44px; max-height: 200px; }
+/* Saved chats (lib/scratch.js): the chat, panels next to it (topics, list of chats), and a row below */
+.scratch { display: flex; flex-direction: column; height: calc(100vh - 53px - 72px); min-height: 460px; }
+.scratch .page-head { margin-bottom: 8px; }
+.scratch .page-head .spacer { flex: 1; }
+.scratch-projects { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.scratch-projects:empty { display: none; }
+.scratch-body { position: relative; flex: 1; min-height: 0; display: flex; gap: 20px; }
+.scratch-body > .chat { flex: 1; min-width: 0; height: auto; }
+.scratch-foot { display: flex; align-items: center; gap: 10px; padding-top: 8px; }
+.scratch-side { flex: 0 0 300px; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.scratch-side:not(:has(> :not([hidden]))) { display: none; }
+.scratch-panel { flex: 0 1 auto; min-height: 90px; overflow-y: auto; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+#scratch-list { flex: 1 1 0; min-height: 160px; }
+.scratch-panel input { width: 100%; min-width: 0; }
+.scratch-panel h2 { margin: 14px 0 4px; font-size: 13px; }
+#scratch-outline h2 { margin-top: 0; }
+.scratch-panel ul { list-style: none; margin: 0; padding: 0; }
+#scratch-list li { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 6px; }
+#scratch-list li { flex-wrap: wrap; }
+.scratch-topics { flex: 1 0 100%; padding-bottom: 4px; }
+.scratch-topics .tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.icon-btn[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+#scratch-list li:hover, #scratch-list li:focus-within { background: var(--surface-2); }
+#scratch-list li.open { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+#scratch-list li > a { flex: 1; min-width: 0; padding: 4px 0; color: var(--text); text-decoration: none; }
+#scratch-list li > a > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#scratch-list li form { display: flex; flex: 1; gap: 6px; padding: 4px 0; }
+.scratch-actions { display: flex; flex: none; }
+.scratch-actions .icon-btn { width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.msg-note { margin: 0 0 14px; text-align: center; }
+@media (max-width: 999px) {
+  .scratch-side { position: absolute; inset: 0 0 0 auto; z-index: 5; width: min(320px, 100%); }
+  .scratch-panel { box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28); }
+}
+/* Marks (lib/marks.js): a line closes the section above it */
+.msg.skipped, .msg.skipped + .msg-note { opacity: 0.5; }
+.msg.skipped:hover, .msg.skipped:focus-within { opacity: 1; }
+.mark-line { display: flex; align-items: center; gap: 6px; margin: 0 0 14px; }
+.mark-line::before, .mark-line::after { content: ""; flex: 1; border-top: 2px solid var(--accent); }
+.mark-line.skip::before, .mark-line.skip::after { border-top: 1px dashed var(--axis); }
+.mark-label { max-width: 60%; padding: 3px 10px; border: 1px solid var(--accent); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mark-line.skip .mark-label { border-color: var(--border); color: var(--muted); font-weight: 400; }
+.mark-line .icon-btn { width: 24px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-color: transparent; color: var(--muted); }
+.mark-line .icon-btn:hover, .mark-line .icon-btn:focus-visible { border-color: var(--border); color: var(--text); }
+.mark-move { cursor: grab; touch-action: none; }
+.mark-move:active { cursor: grabbing; }
+.msg.drop-here { box-shadow: 0 6px 0 -2px var(--accent); }
+/* The control takes the gap between two messages, so showing it moves nothing */
+.mark-add { display: flex; justify-content: center; margin: -14px 0 4px; min-height: 24px; opacity: 0; }
+.mark-add:hover, .mark-add:focus-within, .msg:hover + .mark-add { opacity: 1; }
+@media (hover: none) { .mark-add { opacity: 1; } }
+.mark-add .btn { padding: 1px 10px; }
+.mark-form { display: flex; gap: 6px; padding: 0 !important; }
+.mark-form input { width: 220px; min-width: 0; }
+#scratch-outline li { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.topic-head { display: flex; align-items: center; gap: 4px; }
+.topic-head .icon-btn { width: 24px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.topic-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 3px 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.topic-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topic-name:hover strong, .topic-name:hover > span:first-child { text-decoration: underline; }
+.topic-name .muted { flex: none; }
+.open-part { padding-top: 8px; }
+.topic-sections { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-bottom: 4px; }
+.topic-sections button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+#scratch-outline summary { cursor: pointer; font-size: 12.5px; }
+#scratch-outline .md { font-size: 13px; overflow-wrap: anywhere; }
+.summary-old { color: var(--text); font-weight: 600; }
+/* /plan (lib/plan-card.js) */
+.plan-card { width: min(720px, 92vw); max-height: 90vh; }
+.plan-card .dialog-head h2:focus { outline: none; }
+.plan-card fieldset { margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
+.plan-card legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
+.plan-card textarea { width: 100%; resize: vertical; }
+.plan-pick { display: flex; align-items: center; gap: 8px; padding: 4px 0; overflow-wrap: anywhere; }
+.plan-pick > input[type="checkbox"], .plan-pick > input[type="radio"] { flex: none; }
+.plan-pick .small { flex: none; }
+.plan-pick input[type="text"] { flex: 1; min-width: 0; }
+.plan-new-fields { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.plan-new-fields input { flex: 1 1 260px; min-width: 0; }
+.plan-link { flex: 1; min-width: 0; padding: 3px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-from { margin: -6px 0 12px; }
+.plan-paused { padding: 8px 12px; }
+.plan-closed { margin: 2px 0; }
+.scratch-parent { display: flex; align-items: flex-start; gap: 12px; padding: 8px 12px; margin: 0 0 10px; }
+.scratch-parent .btn { flex: none; }
+.scratch-parent-text { flex: 1; min-width: 0; }
+.scratch-parent p { margin: 0; overflow-wrap: anywhere; }
+.scratch-parent summary { cursor: pointer; font-size: 12.5px; color: var(--text-2); }
+.scratch-parent pre { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; }
+.composer { position: relative; }
+.command-hint { position: absolute; color: var(--muted); pointer-events: none; white-space: nowrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .composer-chips, .composer-toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .composer-chips:empty, .composer-toolbar:empty { display: none; }
 .composer-toolbar { align-items: center; }
