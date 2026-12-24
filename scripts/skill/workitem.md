@@ -13,6 +13,7 @@ This table is the command reference: `SKILL.md` routes to these sections, and th
 | `--init [<project-root>] [--restrict <csv>] [--unrestrict <csv>] [--name <name>]` | Set up `.workitems/` (repair mode if it exists): files, project id, registry, permissions, guard hook. Monorepo `--name`: `<project>=<name>[,…]` | [Init Flow](#init-flow) |
 | `--version [--list \| --current]` | Tool and schema version, the install's source, and whether a newer version is published; `--list` all versions | [Version Management](#version-management) |
 | `--update [--check \| --to <X.Y.Z> \| --rollback] [--source <url>]` | Update the installed tool from the distribution repo; `--check` changes nothing. Needs no `.workitems/` | [Update](#update) |
+| `<any command> --help` / `-h` | Print the command help and run nothing (exit 0). Plain text inside a quoted title and as the value of `--message`, `--reason`, `--comment` and `--describe`. Needs no `.workitems/` | — |
 | _(no arguments)_ | Show command help and suggest `--new`. Never enters planning | — |
 | `--new [title]` | Plan a new WI (title = words up to the next flag) | [New Workitem](#new-workitem) |
 | `WI#NNN` or `NNN` — the **only** argument | Resume that WI. The `#` is required: `WI006` is free text | [Resume Workitem](#resume-workitem) |
@@ -422,7 +423,7 @@ A removed person's personal number stays in the ledger and still finds the WI, w
 
 1. Run `--lint` on the WI first. If errors, abort and show lint report.
 2. Run `git status` inside `.workitems/` to show what's changed.
-3. Stage the relevant WI file(s) and supporting files (`meta.json`, `todos.json`, etc.).
+3. Stage the relevant WI file(s) and supporting files (`meta.json`, `ledger.jsonl`, `todos.json`, etc.).
 4. Show the user what will be committed.
 5. Commit to the `.workitems/` internal git with a descriptive message.
 6. The tool writes only to the `.workitems/` git — here, and in automatic commits (aux files, planning confirm, docs, KB Lab, `--unguard`). It never writes to the project git.

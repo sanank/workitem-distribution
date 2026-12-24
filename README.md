@@ -2,7 +2,7 @@
 
 A Claude Code skill (`/workitem`) for planning, tracking and implementing features, tasks and bugs with guardrails. This repo holds the released versions only; each version is one commit, tagged `vX.Y.Z`, and the tag `latest` points at the newest.
 
-**Latest: v1.12.0** (2026-12-24)
+**Latest: v1.12.1** (2026-12-24)
 
 ## Install
 
@@ -15,7 +15,7 @@ node workitem-install/install.js
 
 The installer puts the skill in `~/.claude/skills/workitem/` and keeps the version it replaces in `~/.workitem/previous-install/`. The `workitem-install` folder can be deleted afterwards. Open a new Claude Code session and run `/workitem --version`. Then, in a project: `/workitem --init`.
 
-- **A specific version:** use its tag, e.g. `--branch v1.12.0`.
+- **A specific version:** use its tag, e.g. `--branch v1.12.1`.
 - **See what would change first:** `node workitem-install/install.js --dry-run`
 - **Go back one version:** `node ~/.claude/skills/workitem/scripts/install.js --restore`
 - **Upgrade:** in Claude Code, `/workitem --update` (`--update --check` shows what is new first). Or delete the `workitem-install` folder and run the two commands again.
@@ -40,7 +40,8 @@ The browser treats the new address as a separate site: open tabs, unsent drafts 
 
 | Version | Date | Notes |
 | --- | --- | --- |
-| **v1.12.0** (latest) | 2026-12-24 | Connect chats and planning: attach files and http(s) links in the project chat, tool chat, plan chat and the new-plan description, with a button, by pasting a screenshot or by drag and drop. The agent reads the files, links are references only, and Confirm copies the files a draft links to into NNN_assets/ next to the WI, where the rich view shows images inline (WI#014). Type @ to mention projects, WIs and docs, also of another project, whose .workitems/ (never its code) the agent can then read (WI#015). All message boxes share one composer, and the chat box has the focus when a chat page opens (WI#011) |
+| **v1.12.1** (latest) | 2026-12-24 | Fixes: --help or -h with any command prints the help and runs nothing; the guard allows the listing forms of git branch and ignores output redirections; the "Restored unsent text" hint goes away once the text is sent; connect.json is never seen half-written; --commit includes ledger.jsonl (WI#030) |
+| v1.12.0 | 2026-12-24 | Connect chats and planning: attach files and http(s) links in the project chat, tool chat, plan chat and the new-plan description, with a button, by pasting a screenshot or by drag and drop. The agent reads the files, links are references only, and Confirm copies the files a draft links to into NNN_assets/ next to the WI, where the rich view shows images inline (WI#014). Type @ to mention projects, WIs and docs, also of another project, whose .workitems/ (never its code) the agent can then read (WI#015). All message boxes share one composer, and the chat box has the focus when a chat page opens (WI#011) |
 | v1.11.1 | 2026-12-24 | --team, --me and --user <name> work before the WI number for every command that takes one (--commit --team WI#042), as well as before the command or after the number; a number placed before the command is refused with the order to use (WI#027) |
 | v1.11.0 | 2026-12-23 | The portal opens by name at http://workitem.localhost/. The connect server also listens on 127.0.0.1:80 when it is free; otherwise the name works with the port, and localhost:<port> always works. --connect --port80 <on\|off> controls port 80, --connect --hosts <add\|remove\|status> manages an optional hosts file entry, and --connect --list says why port 80 is not used. Open tabs, unsent drafts and the theme on localhost:<port> don't carry over to the new address (WI#022). |
 | v1.10.0 | 2026-12-23 | Connect server lifetime and page resilience: with no page open the server hibernates (releases file watchers and caches, same token, wakes on the next page or API call) and stops only after a long idle (preset 8h, 0 = never) outside an optional daily keep-alive window; the values are a shipped preset plus your own sparse config, set with --connect --keep-alive, --idle-stop, --hibernate-after or --lifetime-reset, or in Settings ⚙ › Server lifetime; the token and port persist across restarts and --connect --reset-token rotates the token; --connect --list shows the server state and the source of each value (WI#020); the page reconnects by itself without a reload (it reloads only for a new token), unsent text in chat boxes and the new-plan and new-Lab forms is saved in the browser and restored after a refresh, and --connect reuses the tab already open for a project (WI#021) |

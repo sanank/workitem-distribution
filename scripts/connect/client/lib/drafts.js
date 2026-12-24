@@ -17,7 +17,7 @@ let storage = null;
 let now = () => Date.now();
 let pruned = false;
 let listening = false;
-const bound = new Map(); // key -> { el, timer }
+const bound = new Map(); // key -> { el, timer, dirty, dropHint }
 
 function store() {
   if (storage) return storage;
@@ -71,10 +71,13 @@ export function saveDraft(key, text) {
   }
 }
 
-/** Forget a draft (after a successful send or save). */
+/** Forget a draft (after a successful send or save), and its "Restored unsent text" hint. */
 export function clearDraft(key) {
   const b = bound.get(key);
-  if (b) clearTimeout(b.timer);
+  if (b) {
+    clearTimeout(b.timer);
+    if (b.dropHint) b.dropHint();
+  }
   const s = store();
   try {
     s && s.removeItem(key);
@@ -163,12 +166,14 @@ export function bindDraft(el, key, opts = {}) {
   });
 
   const binding = { restored, clear: () => clearDraft(key) };
-  if (restored && opts.hint !== false && globalThis.document && el.insertAdjacentElement) showHint(el, key, opts.hintAfter || el);
+  if (restored && opts.hint !== false && globalThis.document && el.insertAdjacentElement) b.dropHint = showHint(el, key, opts.hintAfter || el);
   return binding;
 }
 
+/** Show the hint. Returns a function that removes it, also when it is not on the page yet. */
 function showHint(el, key, after) {
   const doc = globalThis.document;
+  let dropped = false;
   const hint = doc.createElement("p");
   hint.className = "muted small draft-hint";
   hint.append("Restored unsent text · ");
@@ -179,19 +184,22 @@ function showHint(el, key, after) {
     e.preventDefault();
     clearDraft(key);
     el.value = "";
-    hint.remove();
+    drop();
     el.focus();
   });
   hint.append(discard);
   // Views build their nodes before putting them on the page: wait for a parent
   let tries = 0;
   const place = () => {
+    if (dropped) return;
     if (after.parentNode) after.insertAdjacentElement("afterend", hint);
     else if (tries++ < 20) requestAnimationFrame(place);
   };
-  place();
   const drop = () => {
-    if (!el.value) hint.remove();
+    dropped = true;
+    hint.remove();
   };
-  el.addEventListener("input", drop);
+  place();
+  el.addEventListener("input", () => !el.value && drop());
+  return drop;
 }

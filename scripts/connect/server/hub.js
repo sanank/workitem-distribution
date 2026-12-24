@@ -32,6 +32,26 @@ function stateFile() {
   return path.join(ensureHome(), "connect.json");
 }
 
+/**
+ * Write connect.json in one step (temporary file, then rename): readers never see half of it.
+ * Windows refuses the rename while another process is reading the file, so retry for a moment.
+ */
+async function writeState(file, state) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
+  for (let tries = 1; ; tries++) {
+    try {
+      return fs.renameSync(tmp, file);
+    } catch (e) {
+      if (!["EPERM", "EACCES", "EBUSY"].includes(e.code) || tries >= 50) {
+        fs.rmSync(tmp, { force: true });
+        throw e;
+      }
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  }
+}
+
 const log = (msg) => console.log(`[${new Date().toISOString()}] ${msg}`);
 
 /** Bring up the named URL's listener: { httpPort, httpPortReason }. Never fatal. */
@@ -83,7 +103,7 @@ async function startHub({ port } = {}) {
   server.on("close", () => lifecycle.stop());
 
   const sf = stateFile();
-  fs.writeFileSync(sf, JSON.stringify({ pid: process.pid, port: actual, httpPort, httpPortReason, startedAt: info.startedAt, toolDir: path.resolve(__dirname, "..", "..") }, null, 2));
+  await writeState(sf, { pid: process.pid, port: actual, httpPort, httpPortReason, startedAt: info.startedAt, toolDir: path.resolve(__dirname, "..", "..") });
 
   const cleanup = () => {
     try {

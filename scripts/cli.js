@@ -35,6 +35,7 @@
  *   workitem --tools [--install <name> | --uninstall <name> | --detect]
  *   workitem [WI#NNN]            (resume — only when it is the sole argument)
  *   workitem <free text...>      (asks: "Did you mean a new WI?")
+ *   workitem <any command> --help | -h   (prints the command help, runs nothing)
  *   workitem
  */
 
@@ -147,6 +148,18 @@ const PEOPLE_FLAGS = ["--assign", "--add-coworker", "--add-reviewer", "--unassig
 // Commands that take a typed WI number, and commands whose own words must not be touched
 const WI_COMMANDS = ["--work", "--commit", "--lint", "--status", "--test", "--group", ...PEOPLE_FLAGS];
 const TEXT_COMMANDS = ["--new", "--next-id", "--doc"];
+// Flags whose value is free text, so a value of "--help" is not a request for help
+const TEXT_VALUE_FLAGS = ["--message", "--reason", "--comment", "--describe"];
+
+/** Is --help or -h among a command's arguments (not as the value of a free-text flag)? */
+function asksForHelp(args) {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (TEXT_VALUE_FLAGS.includes(arg)) i++;
+    else if (arg === "--help" || arg === "-h") return true;
+  }
+  return false;
+}
 
 /** Store the scope flag at args[i] in flags; returns the index of the last argument used. */
 function readScopeFlag(args, i, flags) {
@@ -195,6 +208,12 @@ function parseArgs(argv) {
       parsed.command = "freetext";
       parsed.flags.text = args.join(" ").trim();
     }
+    return parsed;
+  }
+
+  // Before anything else is read: asking about a command must never run it
+  if (asksForHelp(args)) {
+    parsed.command = "help";
     return parsed;
   }
 
@@ -958,7 +977,13 @@ function handleFreeText(flags) {
 function handleEnter() {
   console.log("Workitem — no command given.\n");
   console.log("To plan a new workitem, use: workitem --new [title]\n");
+  showHelp();
+}
+
+/** The command help: `--help` / `-h` with any command, and no arguments at all. */
+function showHelp() {
   console.log("Subcommands:");
+  console.log("  <any command> --help | -h       Print this help; the command does not run");
   console.log("  --new [title]                   Plan a new workitem (enters planning mode)");
   console.log("  --init [--restrict <csv>] [--unrestrict <csv>] [--name <name>]  Setup/repair .workitems/, assign project id");
   console.log("  --version                       Show tool version (and whether an update is published)");
@@ -1148,6 +1173,7 @@ function resolveTarget(parsed, wiRoot) {
 
 function main() {
   const parsed = parseArgs(process.argv);
+  if (parsed.command === "help") return showHelp();
   const projectRoot = findProjectRoot();
   const wiRoot = findWIRoot(projectRoot);
 

@@ -1,10 +1,10 @@
 {
   "name": "workitem",
-  "version": "1.12.0",
-  "commit": "bbf441d187d184576c58ed5bdd9b16d07af1a29d",
-  "builtAt": "2026-12-24T10:14:32.006Z",
+  "version": "1.12.1",
+  "commit": "f061f6140f2d8e7eeda4d742de12b330c089fe34",
+  "builtAt": "2026-12-24T13:55:12.311Z",
   "date": "2026-12-24",
-  "notes": "Connect chats and planning: attach files and http(s) links in the project chat, tool chat, plan chat and the new-plan description, with a button, by pasting a screenshot or by drag and drop. The agent reads the files, links are references only, and Confirm copies the files a draft links to into NNN_assets/ next to the WI, where the rich view shows images inline (WI#014). Type @ to mention projects, WIs and docs, also of another project, whose .workitems/ (never its code) the agent can then read (WI#015). All message boxes share one composer, and the chat box has the focus when a chat page opens (WI#011)",
+  "notes": "Fixes: --help or -h with any command prints the help and runs nothing; the guard allows the listing forms of git branch and ignores output redirections; the \"Restored unsent text\" hint goes away once the text is sent; connect.json is never seen half-written; --commit includes ledger.jsonl (WI#030)",
   "files": [
     {
       "path": "SKILL.md",
@@ -12,11 +12,11 @@
     },
     {
       "path": "scripts/cli.js",
-      "sha256": "d602782ea8d3bbab226c974f6acd29d6c4554d757f4282de72ebc6fdd8a3bb71"
+      "sha256": "69d08590dbb5ac43ff80ea6df3f117cd936acfd8a44f5692019371fccd3586ed"
     },
     {
       "path": "scripts/commands/commit.js",
-      "sha256": "f38a033ef6d6bacc7d2801326ea7129984d7be4fec84ffbdc6b1b861e57be35f"
+      "sha256": "05295f0b1b04f5ebed4df5d2725f5dae013c33e6c38bfd535d9d6d6a714063d2"
     },
     {
       "path": "scripts/commands/connect.js",
@@ -72,7 +72,7 @@
     },
     {
       "path": "scripts/commands/version.js",
-      "sha256": "0e9d4a5a3aeb25a5c75c76158b447c118ed89fac3e8790de89919bcf5c54d17a"
+      "sha256": "9ea7cf4a36a9fc6679ddaeceb57d7763cb2040a5cb66b3ae0dd832b9d120db0c"
     },
     {
       "path": "scripts/connect/client/app.js",
@@ -116,7 +116,7 @@
     },
     {
       "path": "scripts/connect/client/lib/drafts.js",
-      "sha256": "8c4ea1abf9c6e9159cf83c90cd54fc1d436d5bd0f1868ff5d039e525bd24092a"
+      "sha256": "6f0e2f808c056d5df2465d34b8a7328a9f4775494a84adf1fe08e4f6af470787"
     },
     {
       "path": "scripts/connect/client/lib/handoff.js",
@@ -264,7 +264,7 @@
     },
     {
       "path": "scripts/connect/server/hub.js",
-      "sha256": "bfb090ff1ece07d8f6ae078931019f0f991180d40ef3d23149cd32ac29f0ba9a"
+      "sha256": "71b4e8c63cafd76c1888b4dcfb4ddfe176b354fee5c484db306765c9b176bdef"
     },
     {
       "path": "scripts/connect/server/index.js",
@@ -332,7 +332,7 @@
     },
     {
       "path": "scripts/skill/workitem.md",
-      "sha256": "cd8c3f776b0cec2e1b2daf8e25a8b961a269324b54a0ea872c9f6a6ecf705571"
+      "sha256": "a80a048660a353e8fbdeb33bfd948dc0d287df5467682ee4450d9e9b6bfdf47c"
     },
     {
       "path": "scripts/templates/v1.0.0/example.md",
@@ -380,7 +380,7 @@
     },
     {
       "path": "scripts/utils/guard.js",
-      "sha256": "4995767b4e7d95bf228f12af26ffc99a8264dee981ccd73b18acb65d5175799f"
+      "sha256": "280f78da4e76e8a5108a3231e266b4ee2dec257f05a15d7eaa8415b5398de9db"
     },
     {
       "path": "scripts/utils/hosts-file.js",

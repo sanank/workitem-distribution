@@ -216,7 +216,7 @@ function commit(wiRoot, wiId, options = {}) {
   gitCmd(`add "${wiRelToGit}"`, gitRoot);
 
   // Stage supporting files if changed
-  const supportingFiles = ["meta.json", "todos.json", "feedback.md", "group.json", "status.json"];
+  const supportingFiles = ["meta.json", "ledger.jsonl", "todos.json", "feedback.md", "group.json", "status.json"];
   for (const sf of supportingFiles) {
     // Check in wiRoot and gitRoot
     for (const root of [wiRoot, gitRoot]) {

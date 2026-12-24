@@ -198,19 +198,42 @@ function isInside(p, dir) {
   return a === b || a.startsWith(b + "/");
 }
 
+/** Index of the last character of the output redirection (operator and target) that starts at s[i]. */
+function redirectionEnd(s, i) {
+  if (s[i] === "&") i++;
+  i++; // past ">"
+  if (s[i] === ">") i++;
+  if (s[i] === "|" || s[i] === "&") i++; // >| file, >&1
+  while (s[i] === " " || s[i] === "\t") i++;
+  let quote = null;
+  for (; i < s.length; i++) {
+    const c = s[i];
+    if (quote) {
+      if (c === quote) quote = null;
+      else if (c === "\\" && quote === '"' && (s[i + 1] === '"' || s[i + 1] === "\\")) i++;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "\\" && i + 1 < s.length && s[i + 1] !== "\n") i++;
+    else if (/[\s;|&<>]/.test(c)) break;
+  }
+  return i - 1;
+}
+
 /**
  * Split a shell command (bash or PowerShell) into simple commands, each a list
  * of words. Quote-aware; operators && || ; | & and newlines separate commands.
+ * Output redirections (2>&1, 2>/dev/null, > file, &> file) are left out.
  */
 function splitCommands(command) {
   const cmds = [];
   let words = [];
   let word = null;
+  let literal = false; // part of the word was quoted or escaped
   let quote = null;
   const s = String(command || "");
   const endWord = () => {
     if (word !== null) words.push(word);
     word = null;
+    literal = false;
   };
   const endCmd = () => {
     endWord();
@@ -228,10 +251,19 @@ function splitCommands(command) {
     if (c === '"' || c === "'") {
       quote = c;
       word = word || "";
+      literal = true;
       continue;
     }
     if (c === "\\" && i + 1 < s.length && s[i + 1] !== "\n") {
       word = (word || "") + s[++i];
+      literal = true;
+      continue;
+    }
+    if (c === ">" || (c === "&" && s[i + 1] === ">")) {
+      // A stream number belongs to the redirection. Only 1-6: bash and PowerShell agree on those
+      if (c === ">" && !literal && /^[1-6]$/.test(word || "")) word = null;
+      endWord();
+      i = redirectionEnd(s, i);
       continue;
     }
     if (c === "\n" || c === ";" || c === "|" || c === "&") {
@@ -249,11 +281,35 @@ function splitCommands(command) {
   return cmds;
 }
 
+// `git branch` options that only list. Anything else (create, delete, rename, copy, force,
+// upstream, abbreviated or negated options) counts as a write.
+const BRANCH_FILTER = /^--(contains|no-contains|merged|no-merged|points-at)(=|$)/; // each implies listing
+const BRANCH_LIST = /^(--list|-[arvqi]*l[arvqil]*)$/;
+const BRANCH_DISPLAY = /^(-[arvqi]+|-h|--(all|remotes|verbose|quiet|show-current|ignore-case|omit-empty|help|no-color|no-column|no-abbrev|(sort|format|color|column|abbrev)(=.*)?))$/;
+
+/** Do these `git branch` arguments only list? A name is fine only as a pattern of a listing. */
+function branchReads(args) {
+  let listing = false;
+  let names = 0;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--") {
+      names += args.length - i - 1;
+      break;
+    }
+    if (!a.startsWith("-")) names++;
+    else if (BRANCH_LIST.test(a) || BRANCH_FILTER.test(a)) listing = true;
+    else if (!BRANCH_DISPLAY.test(a)) return false;
+    else if (a === "--sort" || a === "--format") i++; // the next word is its value
+  }
+  return listing || names === 0;
+}
+
 const GIT_WRITE = new Set(["commit", "push", "pull", "merge", "rebase", "reset", "checkout", "switch", "stash", "tag", "branch", "cherry-pick", "revert", "restore", "clean", "am", "rm", "mv"]);
 const READ_FORMS = {
   stash: (a) => ["list", "show"].includes(a[0]),
   tag: (a) => a.length === 0 || a.some((x) => ["-l", "--list", "--contains", "--points-at", "--merged", "--no-merged"].includes(x) || x.startsWith("--sort")),
-  branch: (a) => a.length === 0 || a.every((x) => x.startsWith("-") && !/^(-d|-D|--delete|-m|-M|--move|-c|-C|--copy|-f|--force|-u|--set-upstream-to|--unset-upstream|--edit-description)/.test(x)),
+  branch: branchReads,
 };
 
 /** For a `git …` word list: { sub, args, dir } (dir = repo the command targets). null if not git. */
