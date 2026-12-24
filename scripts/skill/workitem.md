@@ -16,7 +16,7 @@ This table is the command reference: `SKILL.md` routes to these sections, and th
 | _(no arguments)_ | Show command help and suggest `--new`. Never enters planning | — |
 | `--new [title]` | Plan a new WI (title = words up to the next flag) | [New Workitem](#new-workitem) |
 | `WI#NNN` or `NNN` — the **only** argument | Resume that WI. The `#` is required: `WI006` is free text | [Resume Workitem](#resume-workitem) |
-| `[--team \| --me \| --user <name>] WI#NNN` | How a typed number is read, with resume, `--work`, `--commit`, `--status`, `--lint`, `--group`, `--test`: plain = your personal number (falls back to the project number), `--team` = the project number, `--user` = that person's, `--me` = yours explicitly | [WI Numbers and Identity](#wi-numbers-and-identity) |
+| `[--team \| --me \| --user <name>] WI#NNN` | How a typed number is read, with resume, `--work`, `--commit`, `--status`, `--lint`, `--group`, `--test` and the people commands (`--assign`, `--reassign`, …): plain = your personal number (falls back to the project number), `--team` = the project number, `--user` = that person's, `--me` = yours explicitly | [WI Numbers and Identity](#wi-numbers-and-identity) |
 | `--whoami [--set <name>]` | Show / store your username (`~/.workitem/identity.json`; never your git name). Needs no `.workitems/` | [WI Numbers and Identity](#wi-numbers-and-identity) |
 | `--login` | Reserved for the portal; explains how identity is set until then | [WI Numbers and Identity](#wi-numbers-and-identity) |
 | `--assign <user> WI#NNN` / `--add-coworker <user> WI#NNN` / `--add-reviewer <user> WI#NNN` | Add a person to a WI with their next personal number (a v1.0.0 WI is upgraded to the v1.1.0 header first) | [People on a WI](#people-on-a-wi) |
@@ -377,6 +377,8 @@ In a team project every WI has a **project number** (the file name, line 1 of th
 | `--team WI#NNN` | The project number |
 | `--user <name> WI#NNN` | That person's personal number |
 | `--me WI#NNN` | My personal number, explicitly (= `--user <myself>`) |
+
+With a command, the scope flag can stand before the command, before the number or after it: `--commit --team WI#042`, `--commit WI#042 --team` and `--team --commit WI#042` mean the same. The number itself always comes after the command; `--team WI#042 --commit` is refused with the order to use.
 
 - A file without person lines (v1.0.0, solo) uses its project number as everyone's personal number, so solo projects behave as before.
 - **Ambiguous:** when the plain form finds my personal `WI#NNN` and project `WI#NNN` and they are different WIs, commands that change things (`--work`, `--commit`, `--group`, `--lint --fix`) refuse until `--team` or `--me` is given; read commands (resume, `--status`, `--lint`) show both.

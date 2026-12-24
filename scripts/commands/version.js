@@ -102,12 +102,18 @@ const VERSIONS = [
   {
     version: "1.11.0",
     date: "2026-12-23",
-    status: "current",
+    status: "previous",
     notes: "The portal opens by name at http://workitem.localhost/. The connect server also listens on 127.0.0.1:80 when it is free; otherwise the name works with the port, and localhost:<port> always works. --connect --port80 <on|off> controls port 80, --connect --hosts <add|remove|status> manages an optional hosts file entry, and --connect --list says why port 80 is not used. Open tabs, unsent drafts and the theme on localhost:<port> don't carry over to the new address (WI#022).",
+  },
+  {
+    version: "1.11.1",
+    date: "2026-12-24",
+    status: "current",
+    notes: "--team, --me and --user <name> work before the WI number for every command that takes one (--commit --team WI#042), as well as before the command or after the number; a number placed before the command is refused with the order to use (WI#027)",
   },
 ];
 
-const CURRENT_VERSION = "1.11.0";
+const CURRENT_VERSION = "1.11.1";
 
 // WI file schema version — separate from the tool version. 1.1.0 (tool 1.7.0)
 // added the identity header; v1.0.0 files are still read and linted.

@@ -1,10 +1,10 @@
 {
   "name": "workitem",
-  "version": "1.11.0",
-  "commit": "2487b3afc29ae193243622cccbf35d19f0741c84",
-  "builtAt": "2026-12-23T13:03:06.724Z",
-  "date": "2026-12-23",
-  "notes": "The portal opens by name at http://workitem.localhost/. The connect server also listens on 127.0.0.1:80 when it is free; otherwise the name works with the port, and localhost:<port> always works. --connect --port80 <on|off> controls port 80, --connect --hosts <add|remove|status> manages an optional hosts file entry, and --connect --list says why port 80 is not used. Open tabs, unsent drafts and the theme on localhost:<port> don't carry over to the new address (WI#022).",
+  "version": "1.11.1",
+  "commit": "58637efd14340a56f689c4f952faafd0a6ce8261",
+  "builtAt": "2026-12-24T08:38:09.925Z",
+  "date": "2026-12-24",
+  "notes": "--team, --me and --user <name> work before the WI number for every command that takes one (--commit --team WI#042), as well as before the command or after the number; a number placed before the command is refused with the order to use (WI#027)",
   "files": [
     {
       "path": "SKILL.md",
@@ -12,7 +12,7 @@
     },
     {
       "path": "scripts/cli.js",
-      "sha256": "f3636ba55aac128060286488b5d9087b26bc966771d2a94cefdc1120c1654780"
+      "sha256": "d602782ea8d3bbab226c974f6acd29d6c4554d757f4282de72ebc6fdd8a3bb71"
     },
     {
       "path": "scripts/commands/commit.js",
@@ -72,7 +72,7 @@
     },
     {
       "path": "scripts/commands/version.js",
-      "sha256": "e30f461e89e88561c94799a3d6234e83f85fdea31d0933ce3169da047e4312d0"
+      "sha256": "657e820219588433cadac4b0f286a4a3b801d09c93623327502f742343b973c9"
     },
     {
       "path": "scripts/connect/client/app.js",
@@ -312,7 +312,7 @@
     },
     {
       "path": "scripts/skill/workitem.md",
-      "sha256": "cf34daab01c428ff39197e85ba4ef18b8ece10d91abe712305c5aac973f0d1cc"
+      "sha256": "d2aedabd9f7eb721d4133bf2f73b5f11a4e693fdda7f02bbf006a984f59a6d72"
     },
     {
       "path": "scripts/templates/v1.0.0/example.md",

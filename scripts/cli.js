@@ -140,15 +140,45 @@ function normalizeTitle(raw) {
     .trim();
 }
 
+// How a typed WI number is read (utils/resolve.js)
+const SCOPE_FLAGS = ["--team", "--me", "--user"];
+const WI_TOKEN = /^(WI#)?\d+$/i;
+const PEOPLE_FLAGS = ["--assign", "--add-coworker", "--add-reviewer", "--unassign", "--reassign"];
+// Commands that take a typed WI number, and commands whose own words must not be touched
+const WI_COMMANDS = ["--work", "--commit", "--lint", "--status", "--test", "--group", ...PEOPLE_FLAGS];
+const TEXT_COMMANDS = ["--new", "--next-id", "--doc"];
+
+/** Store the scope flag at args[i] in flags; returns the index of the last argument used. */
+function readScopeFlag(args, i, flags) {
+  if (args[i] !== "--user") flags[args[i].slice(2)] = true;
+  else if (i + 1 < args.length && !args[i + 1].startsWith("-")) flags.user = args[++i];
+  else flags.userError = "Usage: --user <username> WI#NNN";
+  return i;
+}
+
+/**
+ * Take the scope flags out of the arguments of a command that takes a WI number, so
+ * `--work --team WI#042` reads like `--work WI#042 --team`. Returns the other arguments.
+ */
+function takeScopeFlags(args, flags) {
+  if (!args.some((a) => WI_COMMANDS.includes(a)) || args.some((a) => TEXT_COMMANDS.includes(a))) return args;
+  const rest = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--message" && i + 1 < args.length) rest.push(args[i], args[++i]); // its value is free text
+    else if (SCOPE_FLAGS.includes(args[i])) i = readScopeFlag(args, i, flags);
+    else rest.push(args[i]);
+  }
+  return rest;
+}
+
 function parseArgs(argv) {
-  const args = argv.slice(2);
+  let args = argv.slice(2);
   const parsed = { command: null, flags: {}, positional: [] };
 
   // Resume ONLY when the entire input is a single WI token: "WI#42" or "42" —
   // optionally with one number scope (--team | --me | --user <name>) before it.
   // Anything else that starts with a non-flag word is free text — nothing in it
   // (numbers, "--status", ...) is allowed to drive routing.
-  const WI_TOKEN = /^(WI#)?\d+$/i;
   const scopeLen = args[0] === "--team" || args[0] === "--me" ? 1 : args[0] === "--user" && args[1] && !args[1].startsWith("-") ? 2 : 0;
   if (scopeLen && args.length === scopeLen + 1 && WI_TOKEN.test(args[scopeLen])) {
     parsed.command = "resume";
@@ -167,6 +197,8 @@ function parseArgs(argv) {
     }
     return parsed;
   }
+
+  args = takeScopeFlags(args, parsed.flags);
 
   // `--doc` changes the meaning of `--revise` (revise docs, not the project)
   // and `--group` (doc group, not WI group), wherever it appears.
@@ -312,13 +344,8 @@ function parseArgs(argv) {
     } else if (arg === "--work") {
       parsed.command = "work";
       if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.wiId = args[++i].replace(/^WI#/i, "");
-    } else if (arg === "--team") {
-      parsed.flags.team = true;
-    } else if (arg === "--me") {
-      parsed.flags.me = true;
-    } else if (arg === "--user") {
-      if (i + 1 < args.length && !args[i + 1].startsWith("-")) parsed.flags.user = args[++i];
-      else parsed.flags.userError = "Usage: --user <username> WI#NNN";
+    } else if (SCOPE_FLAGS.includes(arg)) {
+      i = readScopeFlag(args, i, parsed.flags);
     } else if (arg === "--whoami") {
       parsed.command = "whoami";
     } else if (arg === "--set") {
@@ -1030,6 +1057,20 @@ const WI_TARGETS = {
 };
 
 /**
+ * A WI number the command did not take although a scope flag was given
+ * (`--team WI#042 --commit`): the order to use instead, or null.
+ */
+function orderHint(parsed) {
+  const f = parsed.flags;
+  const scope = f.team ? "--team" : f.me ? "--me" : f.user ? `--user ${f.user}` : null;
+  const number = parsed.positional.find((a) => WI_TOKEN.test(a));
+  if (!scope || !number || !WI_TARGETS[parsed.command]) return null;
+  const people = f.peopleAction === "reassign" ? [f.from || "<from>", f.to || "<to>"] : [f.person || "<user>"];
+  const command = parsed.command === "people" ? [`--${f.peopleAction}`, ...people] : [`--${parsed.command}`];
+  return [...command, scope, number, ...(parsed.command === "group" ? ["<group-name>"] : [])].join(" ");
+}
+
+/**
  * Turn the typed WI number into the project number (utils/resolve.js) before the
  * command runs. Prints both numbers when they differ, the fallback note, or both
  * matches of an ambiguous number. Returns false when the command must not run.
@@ -1046,7 +1087,8 @@ function resolveTarget(parsed, wiRoot) {
   if (!typed || numOf(typed) == null) {
     // --status <group>, --work --done, --lint (all): nothing to resolve
     if (f.team || f.me || f.user) {
-      console.log("--team, --me and --user go with a WI number, e.g. --team WI#042.");
+      const hint = orderHint(parsed);
+      console.log(hint ? `The WI number goes after the command: workitem ${hint}` : "--team, --me and --user go with a WI number, e.g. --team WI#042.");
       process.exit(1);
     }
     return true;
@@ -1135,7 +1177,7 @@ function main() {
     return handleUpdate(parsed.flags);
   }
   // Lint can work on direct file paths without wiRoot
-  if (parsed.command === "lint" && parsed.positional.length > 0) {
+  if (parsed.command === "lint" && parsed.positional.length > 0 && !orderHint(parsed)) {
     parsed.flags.directFiles = parsed.positional;
     return handleLint(parsed.flags, wiRoot || process.cwd());
   }
