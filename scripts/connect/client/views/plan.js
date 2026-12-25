@@ -3,12 +3,12 @@
 // draft preview (rich or document view) on the right.
 
 import { get, projectUrl, PROJECT_ID, reloadForNewToken } from "../lib/api.js";
-import { h, statusBadge, timeAgo, editorLink } from "../lib/dom.js";
+import { h, icon, statusBadge, timeAgo, editorLink, toast } from "../lib/dom.js";
 import { chatPanel } from "../lib/chatpanel.js";
 import { composer } from "../lib/composer.js";
 import { mentionsPlugin } from "../lib/mentions.js";
 import { attachmentsPlugin, attachmentStore, fileRoute } from "../lib/attachments.js";
-import { bindDraft, draftKey } from "../lib/drafts.js";
+import { addToDraft, bindDraft, chatDraftKey, draftKey } from "../lib/drafts.js";
 import { richView, docView } from "./workitem.js";
 
 const PHASES = [
@@ -44,7 +44,7 @@ async function sessionsPage() {
   const open = sessions.filter((s) => s.status === "open");
   const done = sessions.filter((s) => s.status !== "open");
 
-  const title = h("input", { type: "text", placeholder: "Title (optional — the agent can infer one)", "aria-label": "Title" });
+  const title = h("input", { type: "text", placeholder: "Title (optional: otherwise taken from the draft)", "aria-label": "Title" });
   const desc = composer({
     multiline: true,
     rows: 5,
@@ -100,7 +100,7 @@ async function sessionsPage() {
     h(
       "tr",
       {},
-      h("td", {}, h("a", { href: `#/plan/${s.id}` }, s.title || h("span", { class: "muted" }, "(untitled)"))),
+      h("td", {}, h("a", { href: `#/plan/${s.id}` }, s.name)),
       h("td", {}, h("span", { class: `phase-chip ${s.phase}` }, s.phase)),
       h("td", { class: "num" }, String(s.drafts)),
       h("td", {}, (s.confirmed || []).map((c) => h("a", { class: "tag", href: `#/wi/${c.id}` }, `WI#${pad(c.id)}`))),
@@ -131,10 +131,59 @@ async function workspace(id) {
   const reload = async () => {
     try {
       s = await get(`/api/plan/${encodeURIComponent(id)}`);
+      drawHead();
       drawSide();
       drawLinks();
     } catch {}
   };
+
+  // The name, and the field to change it: a refresh of the page leaves an open field alone
+  const crumb = h("span", {});
+  const heading = h("h1", {});
+  const pencil = h("button", { class: "icon-btn", type: "button", "aria-label": "Rename this plan", title: "Rename this plan", onclick: () => rename(true) }, icon("edit", { size: 15 }));
+  const nameInput = h("input", { type: "text", maxlength: "120", "aria-label": "New name of the plan", placeholder: "Empty: named after the draft" });
+  const nameForm = h("form", { class: "plan-rename", hidden: true, onsubmit: saveName }, nameInput, h("button", { class: "btn primary", type: "submit" }, "Save"));
+  const badge = h("span", {});
+  const cost = h("span", { class: "muted" });
+  const otherTitle = h("p", { class: "muted small", role: "status", hidden: true });
+  const head = h("div", { class: "page-head" }, h("div", { class: "plan-name" }, heading, pencil), nameForm, badge, cost);
+  nameForm.addEventListener("keydown", (e) => e.key === "Escape" && rename(false));
+
+  function drawHead() {
+    const open = s.status === "open";
+    crumb.textContent = heading.textContent = s.name;
+    badge.replaceChildren(statusBadge(open ? "in-progress" : "complete"));
+    cost.textContent = `$${(s.costUsd || 0).toFixed(2)} so far`;
+    pencil.hidden = !open;
+    if (!open && !nameForm.hidden) rename(false);
+    const drafted = open && s.title && s.drafts.length ? s.drafts[0].title : null;
+    otherTitle.hidden = !drafted || drafted === s.title;
+    otherTitle.textContent = otherTitle.hidden ? "" : `The draft is still called “${drafted}”. It gets the new title with your next message to the agent.`;
+  }
+
+  function rename(on) {
+    nameForm.hidden = !on;
+    heading.parentNode.hidden = on;
+    if (!on) return pencil.focus();
+    nameInput.value = s.name;
+    nameInput.focus();
+    nameInput.select();
+  }
+
+  async function saveName(e) {
+    e.preventDefault();
+    const title = nameInput.value.trim();
+    if (title !== s.name) {
+      try {
+        const fresh = await send("POST", `/api/plan/${encodeURIComponent(id)}`, { title });
+        Object.assign(s, fresh);
+      } catch (ex) {
+        return toast(ex.message); // the field stays, to try again
+      }
+      drawHead();
+    }
+    rename(false);
+  }
 
   // Where it came from, where the user is thinking about it, and which plans that led to
   const links = h("div", {});
@@ -165,11 +214,16 @@ async function workspace(id) {
         return arg ? [fresh, ...old] : [...old, fresh];
       };
     },
-    async run(arg) {
+    async run(arg, rest) {
       if (api.busy()) throw new Error("The agent is still answering. Try again when it is done.");
       const again = /^@scratch:([a-z0-9-]+)$/.exec(arg);
       const { id: chatId } = await send("POST", `/api/plan/${encodeURIComponent(id)}/scratch`, again ? { scratch: again[1] } : { title: arg });
+      if (rest.trim() && !addToDraft(chatDraftKey(chatId), rest)) {
+        reload(); // shows the link to the chat. Leaving would lose the text
+        return toast("Your text can't be moved to the chat, so it stays here.");
+      }
       location.hash = `#/chat/${chatId}`;
+      return true; // the text has moved
     },
   };
 
@@ -218,6 +272,8 @@ async function workspace(id) {
               try {
                 const r = await send("POST", `/api/plan/${encodeURIComponent(id)}/confirm`);
                 s = await get(`/api/plan/${encodeURIComponent(id)}`);
+                drawHead();
+                drawLinks();
                 drawSide();
                 result.replaceChildren(
                   h(
@@ -333,6 +389,7 @@ async function workspace(id) {
     onDone: reload,
     onReady: (a) => (api = a),
   });
+  drawHead();
   drawSide();
   drawLinks();
 
@@ -356,6 +413,7 @@ async function workspace(id) {
       if ((fresh.waiting || []).length) return; // not delivered: the error is shown, and it is sent next time
       s = fresh; // another tab was first
       api.show(s.messages);
+      drawHead();
       drawSide();
     } catch {}
   }
@@ -363,14 +421,9 @@ async function workspace(id) {
   return h(
     "div",
     { class: "plan-page" },
-    h("p", { class: "muted" }, h("a", { href: "#/plan" }, "Plan"), " / ", s.title || "New workitem"),
-    h(
-      "div",
-      { class: "page-head" },
-      h("h1", {}, s.title || "New workitem"),
-      statusBadge(s.status === "confirmed" ? "complete" : "in-progress"),
-      h("span", { class: "muted" }, `$${(s.costUsd || 0).toFixed(2)} so far`)
-    ),
+    h("p", { class: "muted" }, h("a", { href: "#/plan" }, "Plan"), " / ", crumb),
+    head,
+    otherTitle,
     links,
     h(
       "details",

@@ -42,6 +42,9 @@ export function draftKey({ projId, view, field, session }) {
   return `${PREFIX}${projId || "home"}:${view}:${field}${session ? `:${session}` : ""}`;
 }
 
+/** The draft key of a saved chat's message box: the same in every project. */
+export const chatDraftKey = (id) => draftKey({ projId: "scratch", view: "chat", field: "message", session: id });
+
 /** The saved text for a key, or null. */
 export function readDraft(key) {
   const s = store();
@@ -71,11 +74,18 @@ export function saveDraft(key, text) {
   }
 }
 
+/** Put text into a draft from another page, below what is there. False when it can't be saved. */
+export function addToDraft(key, text) {
+  const saved = readDraft(key);
+  return !!store() && saveDraft(key, saved ? `${saved.text.trimEnd()}\n\n${text}` : text);
+}
+
 /** Forget a draft (after a successful send or save), and its "Restored unsent text" hint. */
 export function clearDraft(key) {
   const b = bound.get(key);
   if (b) {
     clearTimeout(b.timer);
+    b.dirty = false; // leaving the page must not save it again
     if (b.dropHint) b.dropHint();
   }
   const s = store();

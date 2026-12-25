@@ -131,6 +131,7 @@ function routes(server) {
     const s = plan.getSession(ctx, params[0]);
     return s && { ...s, ...scratchPlan.planPage(ctx, s) };
   });
+  projectRoute("POST", /^\/api\/plan\/([^/]+)$/, ({ ctx, params, body }) => plan.rename(ctx, params[0], body));
   projectRoute("POST", /^\/api\/plan\/([^/]+)\/scratch$/, ({ ctx, params, body }) => scratchPlan.branch(ctx, params[0], body));
   projectRoute("POST", /^\/api\/plan\/([^/]+)\/message$/, ({ ctx, params, body, res }) => {
     plan.message(ctx, params[0], body, res);

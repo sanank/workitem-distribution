@@ -1,7 +1,7 @@
 // Marks in a scratch: the lines and "+ Mark" controls between the messages, and the outline
 // of topics with their summaries. The rules are the server's: connect/server/marks.js.
 
-import { h, icon } from "./dom.js";
+import { h, icon, copyIconButton } from "./dom.js";
 import { renderMarkdown } from "./markdown.js";
 import { refHref } from "./chatpanel.js";
 
@@ -11,11 +11,11 @@ const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", m
 const LABEL_RULES = { maxlength: "60", autocomplete: "off" };
 
 /**
- * @param {{ data: () => object | null, call: (method: string, path: string, body?: object) => Promise<boolean>, root: () => HTMLElement }} page
+ * @param {{ data: () => object | null, call: (method: string, path: string, body?: object) => Promise<boolean>, plan: (label: string) => void, root: () => HTMLElement }} page
  *   data: the open scratch ({ messages, marks }); call: change it on the server and draw it
- *   again (false when refused); root: the element that holds the messages
+ *   again (false when refused); plan: what /plan with this label does; root: the element that holds the messages
  */
-export function marksView({ data, call, root }) {
+export function marksView({ data, call, plan, root }) {
   const marks = () => (data() ? data().marks : null);
   const label = (topic) => (topic ? (marks().topics.find((t) => t.id === topic) || {}).label : null);
   const at = (mid) => root().querySelector(`[data-mid="${mid}"]`);
@@ -23,6 +23,12 @@ export function marksView({ data, call, root }) {
     const el = root().querySelector(selector) || root().querySelector("textarea");
     if (el) el.focus({ preventScroll: true });
   };
+
+  /** Copy a reference to a topic, to paste in another chat or a plan, and take it to a plan. */
+  const topicActions = (id) => [
+    copyIconButton(() => `@scratch:${data().id}#${id}`, `Copy a reference to ${label(id)}`),
+    h("button", { class: "icon-btn", type: "button", "data-act": "plan", title: `Plan ${label(id)}`, "aria-label": `Plan ${label(id)}`, onclick: () => plan(label(id)) }, icon("plan", { size: 14 })),
+  ];
 
   /** One field in place of a control. save(text) resolves to false when it was refused. */
   function field({ value = "", placeholder, name, save, close }) {
@@ -120,6 +126,7 @@ export function marksView({ data, call, root }) {
       { class: "mark-line" + (s.topic ? "" : " skip"), role: "group", "aria-label": `End of section: ${text}`, "data-line": s.line, "data-after": s.to },
       handle,
       labelBtn,
+      s.topic ? topicActions(s.topic) : null,
       h("button", { class: "icon-btn", type: "button", title: "Remove this mark", "aria-label": `Remove ${name}`, onclick: async () => (await call("DELETE", `/marks/${s.line}`)) && focusOn(`[data-after-add="${s.to}"] button`) }, icon("close", { size: 14 }))
     );
   }
@@ -242,7 +249,8 @@ export function marksView({ data, call, root }) {
         "span",
         { class: "topic-head" },
         h("button", { class: "topic-name", type: "button", title: "Go to this topic", onclick: () => jump(own[0].from) }, h("strong", {}, t.label), h("span", { class: "muted small" }, plural(t.count, "message"))),
-        h("button", { class: "icon-btn", type: "button", title: "Rename", "aria-label": `Rename topic ${t.label}`, onclick: () => edit(head, { value: t.label, name: "New name of the topic", save: async (text) => (await call("POST", `/topics/${t.id}`, { label: text })) && focusOn(`[data-topic="${t.id}"] .icon-btn`) }) }, icon("edit", { size: 14 }))
+        topicActions(t.id),
+        h("button", { class: "icon-btn", type: "button", "data-act": "rename", title: "Rename", "aria-label": `Rename topic ${t.label}`, onclick: () => edit(head, { value: t.label, name: "New name of the topic", save: async (text) => (await call("POST", `/topics/${t.id}`, { label: text })) && focusOn(`[data-topic="${t.id}"] [data-act="rename"]`) }) }, icon("edit", { size: 14 }))
       );
       return h(
         "li",

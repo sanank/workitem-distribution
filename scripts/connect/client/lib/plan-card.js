@@ -328,7 +328,7 @@ export function planCard({ data, api, apply, change, busy, projects, root }) {
       };
       const extras = [...entry.files.map((f) => extra(f.id, f.name)), ...entry.links.map((l) => extra(l, l))];
 
-      const titleInput = h("input", { type: "text", maxlength: "120", placeholder: "Title (optional — the agent can infer one)", "aria-label": "Title of the plan", value: entry.title, oninput: () => ((entry.title = titleInput.value), save()) });
+      const titleInput = h("input", { type: "text", maxlength: "120", placeholder: "Title (optional: otherwise taken from the draft)", "aria-label": "Title of the plan", value: entry.title, oninput: () => ((entry.title = titleInput.value), save()) });
       const project = h(
         "select",
         { "aria-label": "Project of the plan", onchange: () => ((entry.project = project.value || null), save(), sync()) },

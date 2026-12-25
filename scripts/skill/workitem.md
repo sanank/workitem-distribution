@@ -652,7 +652,9 @@ Built from the WI format itself (the linter's parsers, `connect/server/wi-struct
 
 ### Live refresh, settings, shortcuts
 - **Live refresh:** while a page for a project is open, the server watches that project's `.workitems/` (changes inside `.git/` are ignored) and pushes `changed` on the page's presence stream (debounced). The page re-renders in place, keeping scroll position and expanded sections. Chat, search and pages where you are typing show an **Updated — refresh** button instead. **↻** (or `r`) refreshes by hand.
-- **Settings (⚙, per browser):** editor for "Open in editor" and project-file links — VS Code, VS Code Insiders, Cursor, Windsurf, Zed, JetBrains, or *copy the path*; live refresh on/off; collapse the left navigation on/off.
+- **Settings (⚙, per browser):** editor for "Open in editor" and project-file links — VS Code, VS Code Insiders, Cursor, Windsurf, Zed, JetBrains, or *copy the path*; live refresh on/off; collapse the left navigation on/off; theme; text size.
+- **Text size** (A−, A, A+ in Settings): 14, 15, 16, 18 or 20 px for body text, 15 by default; all other text keeps its proportion to it. It changes the page at once, is shared by all projects in this browser and is applied before first paint. Text in charts and the project graph keeps its size. In `styles.css` every text size is `calc(<px at 14> * var(--text-size) / 14)`.
+- **How a chat scrolls** (scratches, planning and Lab conversations; `connect/client/lib/chat-scroll.js`): a sent message goes to the top and the answer grows below it; of a message taller than half the view, the last lines are shown. Nothing moves while you read. **↓ More below** shows while there is text below the visible part and goes to its end. A chat opens at its last question, or at its end when the last answer fits.
 - **Left navigation:** every link has an icon. The toggle at the bottom of the nav (or `[`) collapses it to an icon rail (labels become tooltips and stay readable by screen readers) and expands it again; the choice is kept per browser and applied before first paint. Below 900px wide the nav is always the rail, and the toggle opens the full nav as an overlay that closes on a link click, Esc or a click outside (not saved).
 - **Keyboard (`?` lists them):** `/` search · `g o` overview · `g w` workitems · `g d` docs · `g p` graph · `g t` tokens · `g a` ask · `g h` home · `g g` guide · `r` refresh · `[` collapse/expand the left nav · `Esc` close a dialog or the nav overlay. In the `@` mention picker: `↑`/`↓` move · `Enter` or `Tab` pick · `Esc` close; `Enter` doesn't send while the picker is open. The list of `/` commands in a scratch or a plan has the same keys.
 - **Docs "Mentioned in":** WIs whose text mentions the doc's slug, title or package name as a whole word (case-insensitive).
@@ -675,7 +677,9 @@ Files are uploaded as soon as they are added (on the new-plan form: when plannin
 Plan a new WI with the agent in the page: **Plan → Debate → Draft → Review → Confirm**.
 
 - **From a chat:** `/plan` in a scratch starts a plan from its topics, or adds to an open one ([From a chat to a plan](#from-a-chat-to-a-plan)). What was approved there waits in `session.json` (`waiting`) and is sent once, when the plan is opened; until then Confirm is refused. `sources/<scratch>.md` in the session folder holds the messages behind it, and `sources` in `session.json` which ones the plan has. The agent is told not to cite them.
-- **To a chat:** `/scratch [title]` in the message box opens a chat to think something through, and `/plan` there comes back ([From a plan to a chat, and back](#from-a-plan-to-a-chat-and-back)). Meanwhile the plan shows "Paused: thinking in …" (`paused` in `session.json`). It is a notice, not a lock: messages, drafts and Confirm keep working.
+- **To a chat:** `/scratch [title]` in the message box opens a chat to think something through, with the unsent text of the box, and `/plan` there comes back ([From a plan to a chat, and back](#from-a-plan-to-a-chat-and-back)). Meanwhile the plan shows "Paused: thinking in …" (`paused` in `session.json`). It is a notice, not a lock: messages, drafts and Confirm keep working.
+- **Name:** every plan has one: the title you typed; without it, that of the first workitem it became, of its first draft, or the first line of the description. Only what you type is stored as `title` in `session.json`; the draft's title is `draftTitle`, stored when the agent's turn ends.
+- **Rename** with the pencil next to the name, at any time until the plan is confirmed, also while the agent is answering. `Enter` saves, `Esc` cancels, an empty field goes back to the automatic name. A draft with another title gets the new one with your next message to the agent; the page says so until then. Confirm takes the titles of the drafts.
 - **Start:** title (optional) and task description. The description is sent as the first message and kept verbatim for `Annexure/Task Description`.
 - **Attachments:** files and links added to the description or the chat are listed in the draft's `Annexure/Attachments`, never merged into the verbatim Task Description. Confirm copies the files a draft links to into `[yyyymmdd]/NNN_assets/`, rewrites the links and commits them with the WI; *Discard* deletes them.
 - **Debate:** the agent offers approaches as a `wi-options` block (cards with pros/cons and a recommendation) and quick questions as `wi-question` blocks (buttons). A click is sent as the user's reply. Only the latest unanswered block is clickable.
@@ -696,7 +700,7 @@ Every chat is a saved scratch: what the user sees is in [Scratch](#scratch). How
 - The server saves the user's message before the agent starts and the answer when it ends. Follow-ups resume the same Claude Code session (`--resume`), whose id stays on the server.
 - Claude Code deletes old sessions (after 30 days by default). When resuming fails because the session is missing, the server starts a new one once, in the same request, with the summaries of the chat's topics, the latest messages (up to 20, or 30,000 characters) and the path of `messages.jsonl`; the chat shows "Continued in a new agent session". Other errors are shown as they are.
 - One turn at a time per scratch (`.agent.lock`): a second tab gets "The agent is still working", and deleting is refused meanwhile. Closing the page or *Stop* ends the agent; what was answered so far is saved as "Stopped".
-- Routes, the same for Home and project pages (`?projId=` is the page's project): `GET`/`POST /api/scratch`, `GET`/`POST`/`DELETE /api/scratch/:id` (`POST`: `title`, `keep`), `POST …/projects`, `DELETE …/projects/:projId`, `POST …/message`, `…/attachments`; for marks `POST …/marks` (`label`, `after`: a message id), `POST`/`DELETE …/marks/:line`, `POST …/topics/:topic` (`label`) and `POST …/topics/:topic/summary`; for `/plan` `POST …/plan-text` (the summary; creates nothing), `POST …/plans` (a new plan or an update), `POST …/plans/link` and `DELETE …/plans/:projId/:session` (`connect/server/scratch-plan.js`). `/scratch` in a plan is `POST /api/plan/:id/scratch` (`title`, or `scratch` to reopen one).
+- Routes, the same for Home and project pages (`?projId=` is the page's project): `GET`/`POST /api/scratch`, `GET`/`POST`/`DELETE /api/scratch/:id` (`POST`: `title`, `keep`), `POST …/projects`, `DELETE …/projects/:projId`, `POST …/message`, `…/attachments`; for marks `POST …/marks` (`label`, `after`: a message id), `POST`/`DELETE …/marks/:line`, `POST …/topics/:topic` (`label`) and `POST …/topics/:topic/summary`; for `/plan` `POST …/plan-text` (the summary; creates nothing), `POST …/plans` (a new plan or an update), `POST …/plans/link` and `DELETE …/plans/:projId/:session` (`connect/server/scratch-plan.js`). `/scratch` in a plan is `POST /api/plan/:id/scratch` (`title`, or `scratch` to reopen one). `POST /api/plan/:id` (`title`) renames a plan.
 - A mentioned scratch is copied, without its skipped parts, to `mentioned/` in the folder of the chat or planning session that mentions it (`connect/server/scratch-mention.js`), again with every mention. The agent gets the path of the copy.
 - For a linked plan the scratch keeps the brief and what its agent has seen of the plan (number of messages, hashes of the drafts). The next message tells the agent what is new.
 - Topic summaries (`connect/server/summary.js`) are separate runs with `--tools ""` and `--no-session-persistence`; a very long topic is read in parts. They go on when the page is closed.
@@ -788,6 +792,8 @@ A mark is a line below an answer that closes the section above it, up to the pre
 | Mark at an earlier point | *+ Mark* below an answer (hover, or reach it with `Tab`); leave the field empty to skip. Inside a named section, the part below keeps its name |
 | Change a label, move or remove a mark | Click its label; drag its handle, or use `↑` and `↓` on it, up to the marks before and after; `✕` |
 | Rename a topic | The pencil in **Topics**. All its sections change |
+| Use a topic elsewhere | *Copy* next to its name, in **Topics** or on its mark: it copies `@scratch:<id>#<topic id>`, to paste in another chat or a plan ([Mention a chat or a plan](#mention-a-chat-or-a-plan)) |
+| Plan a topic | *Plan*, next to *Copy*: the same as `/plan <label>` ([From a chat to a plan](#from-a-chat-to-a-plan)) |
 
 - Example: the first two questions were small talk, the next three are worth keeping. Use *+ Mark* below the second answer and leave it empty, then `/mark login`: 1–2 are skipped, 3–5 are "login".
 - Labels are one line of at most 60 characters, without a comma or `@`. Upper and lower case make no difference.
@@ -797,7 +803,12 @@ A mark is a line below an answer that closes the section above it, up to the pre
 
 ### Commands
 
-Typed at the start of a message; `/` lists them. They act at once and are not sent to the agent. Anything else that starts with `/` is a normal message.
+`/` lists them, at the start of a message or anywhere after a space or on a new line. They are not sent to the agent.
+
+- **At the start of a message:** `Enter` runs the command, picked from the list or just typed.
+- **Within a message:** pick the command from the list, type what follows it, and press `Enter`. Until then a line below the text says "Enter runs /plan · Esc keeps it as text"; it is also text again once you edit what is before or after it. A command that wasn't picked is sent as text. `Enter` picks while the list is open: to send a message that ends in `/plan`, press `Esc` first.
+- **The rest of the message stays** in the box, unsent. When a command is refused, everything stays as typed. `/project` in a chat without messages takes the text to the empty chat of the other project; `/scratch` in a plan moves it to the chat.
+- Anything else with a `/`, like `and/or` or `/usr/bin`, is normal text.
 
 | Command | What it does |
 | --- | --- |
@@ -815,6 +826,7 @@ These are not the terminal commands of [Commands](#commands).
 | --- | --- |
 | `/plan` | A list of the topics: tick one or more. The part that isn't marked yet can be ticked too, once you name it |
 | `/plan login, pricing` | The summary card with these topics. An unknown label opens the list |
+| Nothing: *Plan* next to a topic, or on its mark | The summary card with that topic, like `/plan <label>`. Unsent text stays in the message box |
 | `/plan [labels] @plan` | The same, for an open plan picked from the `@` list. The plan is linked to the chat at once, also when nothing is sent |
 
 - **The summary card** has one section per topic; missing and outdated summaries are written first (one agent call each). Edit the text and the title as you like: edits survive a reload, for 7 days. Nothing is created or sent before you press the main button. If the agent fails, try again or write the text yourself.
@@ -829,6 +841,7 @@ These are not the terminal commands of [Commands](#commands).
 
 `/scratch [title]` in a plan opens a chat in the plan's project; without a title it is called "From <plan title>". If the plan already has linked chats, the list offers to reopen one.
 
+- **Your unsent text goes along:** what else is in the plan's message box becomes the unsent text of the chat, below what may already be there. Attached files stay in the plan. If the text can't be stored (over 100 KB, or no browser storage), it stays in the plan, and so do you: the chat is linked at the top. Deleting the chat deletes the moved text.
 - **What the agent knows:** the first message carries a brief: the plan's title, its task description, its last 4 messages and your title. The card at the top of the chat shows it. The agent can also read the plan's drafts, conversation and attachments as they are now, and can't change them. When the plan went on in the meantime, it is told what is new.
 - **Back:** *Back to plan* or `/plan` opens the summary card with that plan chosen. It takes everything the plan doesn't have yet, marked or not; skipped parts never go along. `/plan login` takes only that topic. The plan's drafts stay as they are until its agent acts on the update.
 - **New plan** is always another choice. The first plan then shows "Led to plan …".
@@ -838,7 +851,7 @@ These are not the terminal commands of [Commands](#commands).
 
 ### Mention a chat or a plan
 
-- `@scratch:<id>` lets the agent in another chat or a plan read a chat: the summaries of its topics and all messages that are not skipped. `@scratch:<id>#t1` gives one topic. Pick them from the `@` list, where a topic reads "Checkout ideas › login". The message shows today's names, also after a rename.
+- `@scratch:<id>` lets the agent in another chat or a plan read a chat: the summaries of its topics and all messages that are not skipped. `@scratch:<id>#t1` gives one topic. Pick them from the `@` list, where a topic reads "Checkout ideas › login", or paste what *Copy* next to a topic gives. The message shows today's names, also after a rename.
 - No summary is written for it. If one is missing or behind, the agent is told to read the messages.
 - Sending the message keeps the mentioned chat until you delete it. A mention of a deleted chat or topic is plain text.
 - `@plan:<session>` in a normal message only lets the agent read that plan: its description, conversation and drafts, or its workitems once it is confirmed. It makes no link.

@@ -1,10 +1,10 @@
 {
   "name": "workitem",
-  "version": "1.13.0",
-  "commit": "8edfaa664be0a7923f439ebe11716d9793b22411",
-  "builtAt": "2026-12-24T17:01:34.982Z",
-  "date": "2026-12-24",
-  "notes": "Scratch: every chat in the web view is saved on this machine and survives a reload, a closed tab and a server restart; it is kept for 7 days, or until you delete it. One chat can use several projects (WI#032). /mark names or skips parts of a chat, and topics get summaries on demand (WI#033). /plan turns topics into a plan, or updates one, through a summary you edit and approve; skipped parts never go along (WI#034). /scratch in a plan opens a linked chat to think something through, and /plan there takes the result back; @scratch and @plan let the agent read a chat or a plan (WI#035). Home and the Guide explain it (WI#031)",
+  "version": "1.14.0",
+  "commit": "bcb9acf20efc33a81ce3bc1f76720a62bfd318b8",
+  "builtAt": "2026-12-25T08:25:23.655Z",
+  "date": "2026-12-25",
+  "notes": "Easier to read and to write in the web view: a text size setting (A−, A, A+; 14 to 20 px, 15 by default), a chat that keeps your question and the start of its answer in view with \"More below\" to the end, and Copy and Plan buttons on every topic (WI#038). Every plan has a name and can be renamed until it is confirmed; slash commands work anywhere in a message and leave the rest of the text in the box, and /scratch in a plan takes it along to the chat (WI#056). Fixes: the description of a started plan no longer comes back as unsent text, and \"Paused\" goes away when a plan is confirmed (WI#057)",
   "files": [
     {
       "path": "SKILL.md",
@@ -44,7 +44,7 @@
     },
     {
       "path": "scripts/commands/plan.js",
-      "sha256": "815f2c3ec66a1935f47938ff996eaca834cebe2554e9653a5a507b361dca5afd"
+      "sha256": "f58b25ef8bf22d72f90a11d947ecf4d6be2e9105063594ec7bd329db0a4fc324"
     },
     {
       "path": "scripts/commands/rebase.js",
@@ -72,11 +72,11 @@
     },
     {
       "path": "scripts/commands/version.js",
-      "sha256": "dead104986ec52cf344bd306f08462f391e763ea70f41d529606c864af0ad995"
+      "sha256": "9bb14654a8310fff2e0707a8c760707f395cc05c6543c5058ffe3841db6cfc44"
     },
     {
       "path": "scripts/connect/client/app.js",
-      "sha256": "231895d15908117daedf129fafcd917bc9c0ce6a0b7e07377cd83a107cfb2be3"
+      "sha256": "d26d23fad20e664902c0f2bc0bdbd24b27a6ce01b57559f2d079a081150dbb71"
     },
     {
       "path": "scripts/connect/client/favicon.ico",
@@ -84,7 +84,7 @@
     },
     {
       "path": "scripts/connect/client/index.html",
-      "sha256": "5b7d2d2918609c114daf25e78c641a861aee86db33224505614293e443b13f84"
+      "sha256": "44ac53450484c34b1e13781d4211f9c03e15cec1db20d774a8b712a7c853e464"
     },
     {
       "path": "scripts/connect/client/lib/api.js",
@@ -99,16 +99,20 @@
       "sha256": "0bc8b768ce96b5a9504378085272779a28a081092382218a8233bbaab1226a7f"
     },
     {
+      "path": "scripts/connect/client/lib/chat-scroll.js",
+      "sha256": "b9c7f921395398c55bddc70e6b035389d7005e7b0858cadb54287014a042c915"
+    },
+    {
       "path": "scripts/connect/client/lib/chatpanel.js",
-      "sha256": "d47cf73eb660d7b4c0d2ffdd0e1d7e0d1daa7295b63532043d237fa7aea8fd2b"
+      "sha256": "9b33230c35a8c4d7695aa6338a5a6c06542990808831cfeb7b22a01edf4da6ca"
     },
     {
       "path": "scripts/connect/client/lib/command-text.js",
-      "sha256": "6304c1934dabd849048b37a729371d4e41c30bcd74b46d6c6f4e5fcb96607bb0"
+      "sha256": "afca9d39e4f3d126bd3fe1a95062b2de523f4bc7f7d1fe95d0c66c3b22208b41"
     },
     {
       "path": "scripts/connect/client/lib/commands.js",
-      "sha256": "574ad18fe2d31376860ffa2bba4abda909d9743f734b98b0936f3c2d531b924a"
+      "sha256": "ef87e413937c96ac329a264237899860e2390bc8eeab1575104e3a1e028dbe3e"
     },
     {
       "path": "scripts/connect/client/lib/composer.js",
@@ -124,7 +128,7 @@
     },
     {
       "path": "scripts/connect/client/lib/drafts.js",
-      "sha256": "1ea1f88ab12511db35296d9b8df69c2a68717ca6c9473a3aa901c70172100963"
+      "sha256": "5ce3c10b1d243bb22ad859b83df75d732c77b25afd4ed6ed1edf243412c2d0b4"
     },
     {
       "path": "scripts/connect/client/lib/handoff.js",
@@ -144,7 +148,7 @@
     },
     {
       "path": "scripts/connect/client/lib/marks.js",
-      "sha256": "e42fc7953ea40af49abcbb96c42c5aa470b51f993df05b35029f495228c41571"
+      "sha256": "0f3f262e068f7976e30ec8402129694bcf8f9ecf0c414aa5531641ca06d46ea1"
     },
     {
       "path": "scripts/connect/client/lib/mentions.js",
@@ -160,15 +164,15 @@
     },
     {
       "path": "scripts/connect/client/lib/plan-card.js",
-      "sha256": "d898f12368b8e09d3db4638f5032489e9aa203bf2d8a07748e956262703eb939"
+      "sha256": "1f3fe4fc36f1f5064f8b7eb868b8e5fbe9b41a3af464835a377a1910397152c0"
     },
     {
       "path": "scripts/connect/client/lib/scratch.js",
-      "sha256": "4bbb895e9732173f55994d36793c26f169764f0580cac08e027142e64413faf3"
+      "sha256": "d2a980f942e932482705c8c7963db56ac93d7f86014fbaced3bb391477e69c0a"
     },
     {
       "path": "scripts/connect/client/lib/settings.js",
-      "sha256": "74f08ff3576e0234bf1c9dbf9f928351f90f2f80249029ad650118ce306bdb4b"
+      "sha256": "35fe15797508967314c4b859e00d426b8646dbf6380f2f48a80cd1c58a32bd9c"
     },
     {
       "path": "scripts/connect/client/public/brand/icon-16.png",
@@ -212,7 +216,7 @@
     },
     {
       "path": "scripts/connect/client/styles.css",
-      "sha256": "4e567ac9b60a4c075e5025a58923bd9bbb26c209b40e43e6ad804f9fa53a5da0"
+      "sha256": "2aae5d22375c7afc3e1c3467cf1192e32fa6eb9b2911e119b1d19826d4b731bf"
     },
     {
       "path": "scripts/connect/client/views/ask.js",
@@ -252,7 +256,7 @@
     },
     {
       "path": "scripts/connect/client/views/plan.js",
-      "sha256": "967ccb5bc5d5aa7bb51b7e7ad4d8808daa82e3894dba88dbf99b91c877ab2d6d"
+      "sha256": "592d1766c1241fac7410e501e1e1fc4bcd96b2436eca8efef454b7698ad9a969"
     },
     {
       "path": "scripts/connect/client/views/search.js",
@@ -316,11 +320,11 @@
     },
     {
       "path": "scripts/connect/server/plan.js",
-      "sha256": "04bcf9aca30e643dadf1c5b5969ed4acb5abd9ac3bc23e7449a7d14fff9afbba"
+      "sha256": "36397bce3390b8354c174c325368814b45e44f88d461e9f8e1c2b710d59a522c"
     },
     {
       "path": "scripts/connect/server/routes.js",
-      "sha256": "f460eed3e971b50bd9af674c95b9ccf2910830a66732308babd1423bcba76e8b"
+      "sha256": "0cc22e9eac70ff9dd020e0471f3fd47d27f4f29456c9300ad92e94c90ba6fbc9"
     },
     {
       "path": "scripts/connect/server/scratch-mention.js",
@@ -336,7 +340,7 @@
     },
     {
       "path": "scripts/connect/server/session-store.js",
-      "sha256": "4dc11044a073ddb9600f4cbe3853318a57021b97fa174b1b6adef09f340f4e7f"
+      "sha256": "eca81c5e5530db606d34e54bde18c85354eef10a31b26649b8c58b5788135dff"
     },
     {
       "path": "scripts/connect/server/summary.js",
@@ -376,7 +380,7 @@
     },
     {
       "path": "scripts/skill/workitem.md",
-      "sha256": "f34216afaabba0eedd06edd6d591d62f2851b69c75aeb7056ce2b330ea8d4f88"
+      "sha256": "bc51ce7ff1bdf30268988c84e08db20e67c7df37e070c2eef4f875b399e1a9a6"
     },
     {
       "path": "scripts/templates/v1.0.0/example.md",

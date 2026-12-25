@@ -42,9 +42,10 @@ function readSessions(root) {
   return names.filter(isSessionId).map((id) => readJson(path.join(root, id, "session.json"))).filter(Boolean);
 }
 
-/** What to call a session: its title, or the first words of its description. */
+/** What to call a session: the user's title, else that of its first workitem or draft, else the first words of its description. */
 function sessionTitle(s) {
-  if (s.title) return s.title;
+  const named = s.title || (s.confirmed && s.confirmed[0] && s.confirmed[0].title) || s.draftTitle;
+  if (named) return named;
   const line = String(s.description || "").split("\n").map((l) => l.replace(/^[#>*\s-]+/, "").trim()).find(Boolean) || "New workitem";
   return line.length > 60 ? `${line.slice(0, 60).trimEnd()}…` : line;
 }

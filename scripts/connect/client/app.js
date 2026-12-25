@@ -5,7 +5,7 @@
 import { get, PROJECT_ID, projectUrl, keepPresence } from "./lib/api.js";
 import { h, toast } from "./lib/dom.js";
 import { textToCopy, copyWithFeedback } from "./lib/copy.js";
-import { getSettings, setSetting, EDITORS } from "./lib/settings.js";
+import { getSettings, setSetting, nextTextSize, DEFAULT_TEXT_SIZE, TEXT_SIZES, EDITORS } from "./lib/settings.js";
 import { setupNav, toggleNav, closeNavOverlay } from "./lib/nav.js";
 import { lifetimeSection, serverHint } from "./lib/lifetime.js";
 import { CHANNEL, askForTab, answerLaunches } from "./lib/handoff.js";
@@ -384,7 +384,27 @@ document.addEventListener("click", (e) => {
   copyWithFeedback(btn, textToCopy(block), toast);
 });
 
-// --- Settings (editor, live refresh) ---
+// --- Settings (editor, live refresh, text size, theme) ---
+window.addEventListener("connect-settings", (e) => document.documentElement.style.setProperty("--text-size", e.detail.textSize));
+
+/** Smaller, default, bigger. The page changes at once. */
+function textSizeField() {
+  const size = () => getSettings().textSize;
+  const now = h("span", { class: "muted small", role: "status" });
+  const button = (text, name, next) => h("button", { class: "btn", type: "button", "aria-label": name, title: name, onclick: () => next() !== size() && (setSetting("textSize", next()), draw()) }, text);
+  const smaller = button("A−", "Smaller text", () => nextTextSize(size(), -1));
+  const normal = button("A", "Default text size", () => DEFAULT_TEXT_SIZE);
+  const bigger = button("A+", "Bigger text", () => nextTextSize(size(), 1));
+  function draw() {
+    now.textContent = `${size()} px${size() === DEFAULT_TEXT_SIZE ? " (default)" : ""}`;
+    // Not `disabled`: that would take the keyboard focus away
+    smaller.setAttribute("aria-disabled", String(size() === TEXT_SIZES[0]));
+    bigger.setAttribute("aria-disabled", String(size() === TEXT_SIZES[TEXT_SIZES.length - 1]));
+  }
+  draw();
+  return h("div", { class: "field", role: "group", "aria-labelledby": "text-size-label", style: { marginTop: "14px" } }, h("span", { id: "text-size-label" }, "Text size"), h("div", { class: "text-size" }, smaller, normal, bigger, now));
+}
+
 const settingsDialog = document.getElementById("settings");
 document.getElementById("settings-btn").addEventListener("click", () => {
   const s = getSettings();
@@ -425,6 +445,7 @@ document.getElementById("settings-btn").addEventListener("click", () => {
         ["system", ...THEMES].map((t) => h("option", { value: t, selected: currentTheme() === t }, THEME_LABEL[t]))
       )
     ),
+    textSizeField(),
     lifetimeSection({ toast, onSaved: (view) => view.server && showServerHint(view.server) })
   );
   settingsDialog.showModal();

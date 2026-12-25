@@ -14,6 +14,8 @@
   <script>try { var t = localStorage.getItem("connect-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
   <!-- Show the left nav as the icon rail before first paint when it is collapsed or the window is narrow (lib/nav.js keeps it in step) -->
   <script>try { var s = JSON.parse(localStorage.getItem("connect-settings") || "{}"); if (s.navCollapsed || matchMedia("(max-width: 899px)").matches) document.documentElement.classList.add("nav-rail"); } catch (e) {}</script>
+  <!-- Apply the saved text size before first paint. The sizes are TEXT_SIZES of lib/settings.js; anything else leaves the default of styles.css -->
+  <script>try { var z = JSON.parse(localStorage.getItem("connect-settings") || "{}").textSize; if ([14, 15, 16, 18, 20].indexOf(z) >= 0) document.documentElement.style.setProperty("--text-size", z); } catch (e) {}</script>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>

@@ -126,12 +126,18 @@ const VERSIONS = [
   {
     version: "1.13.0",
     date: "2026-12-24",
-    status: "current",
+    status: "previous",
     notes: "Scratch: every chat in the web view is saved on this machine and survives a reload, a closed tab and a server restart; it is kept for 7 days, or until you delete it. One chat can use several projects (WI#032). /mark names or skips parts of a chat, and topics get summaries on demand (WI#033). /plan turns topics into a plan, or updates one, through a summary you edit and approve; skipped parts never go along (WI#034). /scratch in a plan opens a linked chat to think something through, and /plan there takes the result back; @scratch and @plan let the agent read a chat or a plan (WI#035). Home and the Guide explain it (WI#031)",
+  },
+  {
+    version: "1.14.0",
+    date: "2026-12-25",
+    status: "current",
+    notes: "Easier to read and to write in the web view: a text size setting (A−, A, A+; 14 to 20 px, 15 by default), a chat that keeps your question and the start of its answer in view with \"More below\" to the end, and Copy and Plan buttons on every topic (WI#038). Every plan has a name and can be renamed until it is confirmed; slash commands work anywhere in a message and leave the rest of the text in the box, and /scratch in a plan takes it along to the chat (WI#056). Fixes: the description of a started plan no longer comes back as unsent text, and \"Paused\" goes away when a plan is confirmed (WI#057)",
   },
 ];
 
-const CURRENT_VERSION = "1.13.0";
+const CURRENT_VERSION = "1.14.0";
 
 // WI file schema version — separate from the tool version. 1.1.0 (tool 1.7.0)
 // added the identity header; v1.0.0 files are still read and linted.

@@ -1,7 +1,11 @@
 // User settings for the web view (kept in this browser, shared by all projects).
 
 const KEY = "connect-settings";
-const DEFAULTS = { editor: "vscode", liveRefresh: true, navCollapsed: false };
+const DEFAULTS = { editor: "vscode", liveRefresh: true, navCollapsed: false, textSize: 15 };
+
+/** Sizes of body text in px; the other sizes follow it (--text-size in styles.css). index.html has the same list. */
+export const TEXT_SIZES = [14, 15, 16, 18, 20];
+export const DEFAULT_TEXT_SIZE = DEFAULTS.textSize;
 
 /** Editors that open files through a URL scheme. `copy` copies the path instead. */
 export const EDITORS = {
@@ -16,10 +20,18 @@ export const EDITORS = {
 
 export function getSettings() {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || "{}") };
+    const s = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || "{}") };
+    if (!TEXT_SIZES.includes(s.textSize)) s.textSize = DEFAULT_TEXT_SIZE;
+    return s;
   } catch {
     return { ...DEFAULTS };
   }
+}
+
+/** The next text size up (1) or down (-1); at either end, the same one. */
+export function nextTextSize(size, step) {
+  const i = TEXT_SIZES.indexOf(size);
+  return i < 0 ? DEFAULT_TEXT_SIZE : TEXT_SIZES[i + step] || size;
 }
 
 export function setSetting(key, value) {

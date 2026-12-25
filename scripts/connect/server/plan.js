@@ -2,7 +2,7 @@
  * connect — planning sessions (plan → debate → draft → review → confirm)
  *
  * A planning session lives in <wiRoot>/drafts/<sessionId>/ (git-ignored):
- *   session.json   — title, task description, status, Claude session id, messages, cost
+ *   session.json   — title (only what the user typed, or null), draftTitle, task description, status, Claude session id, messages, cost
  *   D1.md, D2.md…  — WI drafts the agent writes (placeholder ids #9001, #9002…)
  *   attachments/   — files the user attached; confirm copies the ones a draft links to
  *   sources/       — messages of the scratches it came from (scratch-plan.js), for the agent to read
@@ -33,10 +33,11 @@ const { chat } = require("./chat");
 const { TOOL_DIR } = require("./tool");
 const attachments = require("./attachments");
 const mentions = require("./mentions");
-const { newSessionId, isSessionId, readJson, writeJsonAtomic, createLock, ensureScratchIgnored } = require("./session-store");
+const { newSessionId, isSessionId, readJson, writeJsonAtomic, createLock, ensureScratchIgnored, sessionTitle } = require("./session-store");
 
 const PLACEHOLDER_BASE = 9001;
 const DRAFT_RE = /^D(\d+)\.md$/;
+const TITLE_MAX = 120;
 const lock = createLock(); // agent-is-writing lock (visible to other processes, e.g. the CLI)
 
 /** True while an agent turn is running for this session, in any process. */
@@ -93,6 +94,15 @@ function draftFiles(dir) {
     .filter((x) => x.m)
     .sort((a, b) => Number(a.m[1]) - Number(b.m[1]))
     .map((x) => ({ name: x.f, n: Number(x.m[1]), file: path.join(dir, x.f) }));
+}
+
+/** The title of the first draft that has one, or null. */
+function firstDraftTitle(dir) {
+  for (const d of draftFiles(dir)) {
+    const { title } = parseHeader(fs.readFileSync(d.file, "utf-8").replace(/\r\n/g, "\n").split("\n"));
+    if (title) return title;
+  }
+  return null;
 }
 
 function readDrafts(ctx, id, { autoFix = true } = {}) {
@@ -157,6 +167,7 @@ function listSessions(ctx) {
         id: s.id,
         kind: s.kind,
         title: s.title,
+        name: sessionTitle(s),
         status: s.status,
         phase: s.status === "open" ? phaseOf(s, drafts) : "confirmed",
         drafts: drafts.length,
@@ -171,6 +182,8 @@ function listSessions(ctx) {
     .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
 }
 
+const oneLine = (text) => String(text || "").trim().replace(/\s+/g, " ");
+
 function createSession(ctx, body = {}) {
   ensureDraftsRoot(ctx.wiRoot);
   const description = String(body.description || "").trim();
@@ -181,7 +194,7 @@ function createSession(ctx, body = {}) {
   const s = {
     id,
     kind: "wi",
-    title: String(body.title || "").trim().replace(/\s+/g, " ") || null,
+    title: oneLine(body.title) || null,
     description, // stored verbatim → Annexure/Task Description
     status: "open",
     debated: false,
@@ -201,6 +214,7 @@ function getSession(ctx, id) {
   const drafts = readDrafts(ctx, id);
   return {
     ...s,
+    name: sessionTitle(s),
     claudeSessionId: undefined,
     phase: phaseOf(s, drafts),
     busy: isBusy(ctx, id),
@@ -210,6 +224,17 @@ function getSession(ctx, id) {
     nextId: peekNextId(ctx.wiRoot),
     projectRoot: ctx.projectRoot,
   };
+}
+
+/** Give an open plan the user's title, also while its agent works; an empty one goes back to the automatic name. */
+function rename(ctx, id, body) {
+  if (!body || typeof body.title !== "string") throw Object.assign(new Error("title required"), { status: 400 });
+  const s = readSession(ctx, id);
+  if (!s) throw Object.assign(new Error("Planning session not found"), { status: 404 });
+  if (s.status !== "open") throw Object.assign(new Error("This plan is confirmed and can't be renamed."), { status: 409 });
+  s.title = oneLine(body.title).slice(0, TITLE_MAX).trim() || null;
+  writeSession(ctx, s);
+  return { title: s.title, name: sessionTitle(s) };
 }
 
 /** What another page needs to know about a session (its session.json, plus busy), or null. Opens no draft. */
@@ -274,6 +299,16 @@ function sourceRules(s) {
   ];
 }
 
+/** The title of the parent draft: the user's word for word, also when they renamed the plan after it was drafted. */
+function titleRules(s, dir) {
+  if (!s.title) return ["- No title was given: infer a short title (≤ 8 words)."];
+  const drafted = firstDraftTitle(dir);
+  return [
+    `- Title (use verbatim for the parent WI): ${s.title}`,
+    ...(drafted && drafted !== s.title ? [`- The user renamed this plan. The parent draft still has the title "${drafted}": change it to the title above in this turn, whatever the message asks.`] : []),
+  ];
+}
+
 /** Draft rules for the files and links the user attached in this session (none: no rules). */
 function attachmentRules(s) {
   const files = s.messages.flatMap((m) => m.attachments || []);
@@ -328,7 +363,7 @@ function planningPrompt(ctx, s, dir) {
     "- Anchors, metadata tags, dependency table, Completion Checks, Logs and Completion Note exactly as in the template/example.",
     "- The FIRST annexure of the parent/feature WI is `## Annexure/Task Description`: the task description below, verbatim, every line prefixed with `> ` (blank lines become `>`). Do not reword it.",
     ...attachmentRules(s),
-    s.title ? `- Title (use verbatim for the parent WI): ${s.title}` : "- No title was given: infer a short title (≤ 8 words).",
+    ...titleRules(s, dir),
     "",
     "## Task description (verbatim)",
     s.description,
@@ -409,6 +444,11 @@ function message(ctx, id, body, res) {
         setBusy(ctx, id, false);
         if (/```wi-options/.test(reply.text)) s.debated = true;
         if (reply.text || reply.error || reply.tools.length) s.messages.push(reply);
+        const now = readSession(ctx, id);
+        if (now) s.title = now.title; // the user may have renamed the plan meanwhile
+        try {
+          s.draftTitle = firstDraftTitle(dir) || undefined;
+        } catch {} // a draft that can't be read: keep the name
         try {
           writeSession(ctx, s);
         } catch {}
@@ -487,4 +527,4 @@ function discard(ctx, id) {
   return { discarded: id };
 }
 
-module.exports = { attachmentsDir, peek, snapshot, pause, carry, listSessions, createSession, getSession, message, confirm, discard, ensureDraftsRoot, isBusy };
+module.exports = { attachmentsDir, rename, peek, snapshot, pause, carry, listSessions, createSession, getSession, message, confirm, discard, ensureDraftsRoot, isBusy };

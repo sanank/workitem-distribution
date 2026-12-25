@@ -4,21 +4,23 @@
 import { get, post, remove, projectUrl, PROJECT_ID } from "./api.js";
 import { h, icon, timeAgo, toast } from "./dom.js";
 import { chatPanel, renameChat } from "./chatpanel.js";
-import { clearDraft, draftKey, moveDraft } from "./drafts.js";
+import { addToDraft, chatDraftKey, clearDraft, draftKey, moveDraft, saveDraft } from "./drafts.js";
 import { marksView } from "./marks.js";
 import { planCard } from "./plan-card.js";
 
 const DAY_MS = 24 * 3600 * 1000;
 const POLL_MS = 1000;
 const NARROW = "(max-width: 999px)"; // the panels lie over the chat (styles.css)
-const LAST = `connect-scratch:${PROJECT_ID || "home"}`; // this tab's last scratch
+const lastKey = (project) => `connect-scratch:${project || "home"}`; // this tab's last scratch there
+const LAST = lastKey(PROJECT_ID);
 const LIST_OPEN = "connect-scratch-list"; // "1" or "0", per browser
 const OUTLINE_OPEN = "connect-scratch-outline";
 const KEPT_BY_MARKS = "Kept because it has named marks. Remove them to stop keeping it";
 
 const api = (id, rest = "") => `/api/scratch/${encodeURIComponent(id)}${rest}`;
 const stateKey = (id) => (id ? `scratch:${id}` : `scratch:new:${PROJECT_ID || "home"}`);
-const draftOf = (id, view) => (id ? draftKey({ projId: "scratch", view: "chat", field: "message", session: id }) : draftKey({ projId: PROJECT_ID, view, field: "message" }));
+const newDraftKey = (project, view) => draftKey({ projId: project, view, field: "message" });
+const draftOf = (id, view) => (id ? chatDraftKey(id) : newDraftKey(PROJECT_ID, view));
 
 /** "3 days left", "last day" */
 function daysLeft(expiresAt) {
@@ -97,7 +99,7 @@ export async function scratchPage({ view, id, query, texts }) {
     (e) => (toast(e.message), false)
   );
 
-  const marks = marksView({ data: () => data, call, root: () => root });
+  const marks = marksView({ data: () => data, call, plan: (label) => plans.run(label).catch((e) => toast(e.message)), root: () => root });
   const plans = planCard({ data: () => data, api: (rest) => api(data.id, rest), apply, change: changeMarks, busy: () => panel.busy() || data.busy, projects, root: () => root });
   function drawOutline() {
     marks.drawOutline();
@@ -138,13 +140,20 @@ export async function scratchPage({ view, id, query, texts }) {
           .sort((a, b) => attached.includes(b.id) - attached.includes(a.id))
           .map((p) => ({ icon: "projects", content: [h("span", { class: "mention-title" }, p.name), h("span", { class: "muted" }, attached.includes(p.id) ? "attached" : p.id)], value: `@project:${p.id}` }));
       },
-      async run(arg) {
+      async run(arg, rest) {
         const text = arg.replace(/^@?(project:)?/, "").replace(/\/$/, "").toLowerCase();
         const named = projects.filter((p) => p.available && (p.id === text || p.name.toLowerCase() === text));
         if (named.length !== 1) throw new Error("Choose a project from the list.");
         if (named[0].id === PROJECT_ID) throw new Error(`You are already in ${named[0].name}.`);
         refuseLeaving();
-        location.href = projectUrl(named[0].id, data ? `#/chat/${data.id}` : "#/chat");
+        const { id: next } = named[0];
+        if (rest.trim()) {
+          // The page is left: the text has to be saved first. An empty chat is another one over there
+          if (!(data ? saveDraft(draftOf(data.id), rest) : addToDraft(newDraftKey(next, "chat"), rest))) throw new Error("Your text can't be saved to take it along, so you are still here.");
+          if (!data) sessionStorage.removeItem(lastKey(next)); // open the empty chat, not the last one
+        }
+        location.href = projectUrl(next, data ? `#/chat/${data.id}` : "#/chat");
+        return !data; // taken along
       },
     },
   ];
@@ -178,9 +187,9 @@ export async function scratchPage({ view, id, query, texts }) {
     attachments: () => (data ? api(data.id, "/attachments") : null), // null: no files yet
     mentions: PROJECT_ID ? "/api/mentions" : "/api/tool/mentions",
     // After /plan, @ means a plan; those of the attached projects come first
-    mentionParams(text) {
+    mentionParams(command) {
       const attached = [PROJECT_ID, ...(data ? data.projects.map((p) => p.id) : [])].filter(Boolean).join(",");
-      return /^\/plan\s/.test(text) ? `only=plans&first=${attached}` : `attached=${attached}${data ? `&self=${data.id}` : ""}`;
+      return command === "plan" ? `only=plans&first=${attached}` : `attached=${attached}${data ? `&self=${data.id}` : ""}`;
     },
     sessionKey: stateKey(data && data.id),
     draftKey: () => draftOf(data && data.id, view),

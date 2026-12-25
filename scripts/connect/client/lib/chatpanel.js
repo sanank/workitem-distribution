@@ -5,11 +5,11 @@
 import { stream, projectUrl, PROJECT_ID } from "./api.js";
 import { h, copyIconButton, toast } from "./dom.js";
 import { renderMarkdown } from "./markdown.js";
-import { bindDraft, clearDraft } from "./drafts.js";
+import { bindDraft, clearDraft, saveDraft } from "./drafts.js";
 import { commandsPlugin } from "./commands.js";
-import { parseCommand } from "./command-text.js";
 import { composer } from "./composer.js";
 import { mentionsPlugin, withMentions } from "./mentions.js";
+import { restAt, endAt, openAt, spaceBelow, moreBelow, firstVisible } from "./chat-scroll.js";
 import { attachmentsPlugin, attachmentStore, messageAttachments } from "./attachments.js";
 
 const STATES = new Map(); // sessionKey → { messages, busy, controller, files, view: the panel on the page }
@@ -48,7 +48,7 @@ const valueOf = (x, ...args) => (typeof x === "function" ? x(...args) : x);
  *   compact          — the smaller size, next to other content
  *   attachments      — route for files and links; none: no Attach button
  *   mentions         — search route for the @ picker; none: no picker, no links
- *   mentionParams    — (text) → more of its query (lib/mentions.js)
+ *   mentionParams    — (command) → more of its query (lib/mentions.js); command: the name of the one being typed, or null
  *   draftKey         — autosave unsent text under this key (lib/drafts.js)
  * }
  * endpoint, attachments and draftKey can be functions: a new chat gets its address with
@@ -58,12 +58,14 @@ export function chatPanel(opts) {
   const state = stateFor(opts.sessionKey, opts.history);
   const fileRoute = () => valueOf(opts.attachments);
   let files = null;
+  let commands = null; // the plugin
   const list = h("div", { class: "messages", "aria-live": "polite" });
+  const more = h("button", { class: "btn small", type: "button", hidden: true, onclick: () => toEnd() }, "↓ More below");
   const box = composer({
     placeholder: opts.placeholder || "Ask a question… (Enter to send, Shift+Enter for a new line)",
     disabled: !!opts.disabled,
     onSubmit: (text, extra) => {
-      const found = opts.commands && parseCommand(text, opts.commands);
+      const found = commands && commands.current();
       if (found) return runCommand(found, text);
       if (!text.trim() || state.busy || (files && files.busy())) return;
       const shown = files ? files.shown() : {};
@@ -98,10 +100,93 @@ export function chatPanel(opts) {
         : [
             h("p", { class: "muted" }, opts.intro),
             h("div", { class: "suggestions" }, (opts.suggestions || []).map((q) => h("button", { class: "btn", type: "button", onclick: () => ask(q) }, q))),
-          ])
+          ]),
+      space
     );
-    list.scrollTop = list.scrollHeight;
   };
+
+  // --- Scrolling: the list moves when a message is sent or the chat opens, never while an answer is read ---
+
+  const space = h("div", { "aria-hidden": "true" }); // below the last message: room for the question to reach the top
+  let asked = null; // the question sent from this panel; the space is there for it
+
+  /** An element's place in the list's content. */
+  const boxOf = (el) => {
+    const r = el.getBoundingClientRect();
+    return { top: r.top - list.getBoundingClientRect().top - list.clientTop + list.scrollTop, height: r.height };
+  };
+  /** The same message after the chat was loaded again: messages are new objects then. */
+  const current = (m) => (!m || els.has(m) ? m : state.messages.find((x) => x.id && x.id === m.id) || null);
+  const contentEnd = () => boxOf(space).top;
+
+  function showMore() {
+    // "+ Mark" is only seen on hover, so it is not text to scroll to
+    const last = [...list.children].filter((el) => el !== space && !el.classList.contains("mark-add")).pop();
+    const box = last && boxOf(last);
+    more.hidden = !box || !moreBelow(box.top + box.height, list.scrollTop, list.clientHeight);
+  }
+
+  /** The space follows the answer and the size of the list. */
+  function fit() {
+    asked = current(asked);
+    const rest = asked && list.clientHeight ? restAt(boxOf(els.get(asked)), list.clientHeight) : null;
+    space.style.height = `${rest === null ? 0 : spaceBelow(rest, contentEnd(), list.clientHeight)}px`;
+    showMore();
+  }
+
+  /** Change the messages, and leave what the user sees (and the keyboard focus) where it is. */
+  function keep(change) {
+    const { scrollTop } = list;
+    const shown = [...els];
+    const first = shown[firstVisible(shown.map(([, el]) => boxOf(el)), scrollTop)];
+    const focused = shown.find(([, el]) => el === document.activeElement);
+    // Tool lines are added above the text of an answer: once they are out of view, its text stays put
+    const textOf = (el) => el.querySelector(":scope > .msg-text");
+    const inText = !!first && !!textOf(first[1]) && boxOf(textOf(first[1])).top <= scrollTop;
+    const top = () => {
+      const el = els.get(current(first[0]));
+      return el ? boxOf((inText && textOf(el)) || el).top : null;
+    };
+    const before = first ? top() : null;
+    change();
+    fit();
+    const after = first ? top() : null;
+    list.scrollTop = after === null ? scrollTop : scrollTop + after - before;
+    const again = focused && els.get(current(focused[0]));
+    if (again && again !== document.activeElement) focusMessage(again);
+    showMore();
+  }
+
+  function focusMessage(el) {
+    el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+  }
+
+  /** A question was sent: it goes to the top. */
+  function toQuestion(m) {
+    asked = m;
+    fit();
+    if (list.clientHeight) list.scrollTop = restAt(boxOf(els.get(m)), list.clientHeight); // else: when the panel opens
+    showMore();
+  }
+
+  function toEnd() {
+    list.scrollTop = endAt(contentEnd(), list.clientHeight);
+    const last = els.get(state.messages[state.messages.length - 1]);
+    if (last) focusMessage(last); // the button goes away
+    showMore();
+  }
+
+  function open() {
+    if (asked) return toQuestion(asked);
+    const question = state.messages.filter((m) => m.role === "user").pop();
+    list.scrollTop = openAt(question ? boxOf(els.get(question)) : null, contentEnd(), list.clientHeight);
+    showMore();
+  }
+
+  list.addEventListener("scroll", showMore, { passive: true });
+  list.addEventListener("load", fit, true); // an image came in
+  new ResizeObserver(fit).observe(list);
 
   const setSend = () => (send.disabled = state.busy || !!opts.disabled || !!(files && files.busy()));
   const setBusy = () => {
@@ -111,31 +196,40 @@ export function chatPanel(opts) {
   const update = (m) => {
     const old = els.get(m);
     if (!old) return;
-    const [el] = draw(m); // what follows it is drawn again when the turn ends
-    old.replaceWith(el);
-    list.scrollTop = list.scrollHeight;
+    keep(() => {
+      const [el] = draw(m); // what follows it is drawn again when the turn ends
+      old.replaceWith(el);
+    });
   };
   /** The same messages, with other decorations: stay where the user is, and don't read them out again. */
   const redraw = () => {
-    const { scrollTop } = list;
     list.setAttribute("aria-live", "off");
-    drawAll();
-    list.scrollTop = scrollTop;
+    keep(drawAll);
     setTimeout(() => list.setAttribute("aria-live", "polite"), 100);
   };
   // An answer started by an earlier panel of this chat goes on in this one
-  state.view = { drawAll, update, setBusy, done: () => opts.onDone && opts.onDone() };
+  state.view = { drawAll: () => keep(drawAll), sent: (m) => (drawAll(), toQuestion(m)), update, setBusy, done: () => opts.onDone && opts.onDone() };
 
-  async function runCommand({ command, arg }, text) {
+  /** Run a command of the message. What else is in the box stays there, unless the command has taken it elsewhere. */
+  async function runCommand({ command, arg, rest }, text) {
+    let taken = false;
     try {
-      await command.run(arg);
+      taken = await command.run(arg, rest.text);
     } catch (e) {
       return toast(e.message); // the text stays, to be corrected
     }
     if (box.value() !== text) return;
-    box.input.value = "";
-    box.input.dispatchEvent(new Event("input", { bubbles: true })); // the plugins and the autosave see it is gone
-    if (opts.draftKey) clearDraft(valueOf(opts.draftKey));
+    const left = taken === true ? { text: "", caret: 0 } : rest;
+    box.input.value = left.text;
+    const caret = () => box.value() === left.text && box.input.setSelectionRange(left.caret, left.caret);
+    caret();
+    // The command opened a dialog: the browser forgets the caret when that gives the focus back
+    if (document.activeElement !== box.input) box.input.addEventListener("focus", () => setTimeout(caret), { once: true });
+    box.input.dispatchEvent(new Event("input", { bubbles: true })); // the plugins and the autosave see what is left
+    if (!opts.draftKey) return;
+    // At once: the command may be leaving the page
+    if (left.text.trim()) saveDraft(valueOf(opts.draftKey), left.text);
+    else clearDraft(valueOf(opts.draftKey));
   }
 
   /**
@@ -151,7 +245,7 @@ export function chatPanel(opts) {
     state.messages.push(reply);
     const sent = state.messages[state.messages.length - 2];
     state.busy = true;
-    state.view.drawAll();
+    state.view.sent(sent);
     state.view.setBusy();
     state.controller = new AbortController();
     try {
@@ -215,9 +309,12 @@ export function chatPanel(opts) {
     box.addPlugin(files);
   }
 
-  if (opts.mentions && !opts.disabled) box.addPlugin(mentionsPlugin(box, { route: opts.mentions, params: opts.mentionParams }));
-
-  if (opts.commands && !opts.disabled) box.addPlugin(commandsPlugin(box, { commands: opts.commands }));
+  if (opts.commands && !opts.disabled) commands = commandsPlugin(box, { commands: opts.commands });
+  if (opts.mentions && !opts.disabled) {
+    const typing = () => (commands && commands.current() ? commands.current().command.name : null);
+    box.addPlugin(mentionsPlugin(box, { route: opts.mentions, params: opts.mentionParams && (() => opts.mentionParams(typing())) }));
+  }
+  if (commands) box.addPlugin(commands); // after the mentions: their open list gets the keys first
 
   const form = h(
     "form",
@@ -234,11 +331,11 @@ export function chatPanel(opts) {
 
   drawAll();
   setBusy();
-  // Once the panel is on the page: open at the latest message, ready to type
+  // Once the panel is on the page: open at the last question, ready to type
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      if (opts.onOpen && opts.onOpen()) return;
-      list.scrollTop = list.scrollHeight;
+      if (opts.onOpen && opts.onOpen()) return showMore();
+      open();
       if (!opts.disabled && (document.activeElement === document.body || !document.activeElement)) box.focus();
     })
   );
@@ -250,15 +347,17 @@ export function chatPanel(opts) {
       busy: () => state.busy,
       show(history) {
         if (state.busy) return;
-        state.messages = fromHistory(history);
-        drawAll();
+        keep(() => {
+          state.messages = fromHistory(history);
+          drawAll();
+        });
       },
       redraw,
       focus: () => box.focus(),
     });
   }
 
-  return h("div", { class: "chat" + (opts.compact ? " compact" : "") }, list, opts.disabled ? h("p", { class: "muted chat-closed" }, opts.disabled) : form);
+  return h("div", { class: "chat" + (opts.compact ? " compact" : "") }, list, h("div", { class: "more-below" }, more), opts.disabled ? h("p", { class: "muted chat-closed" }, opts.disabled) : form);
 }
 
 function toolText(t) {
@@ -320,7 +419,7 @@ function renderWithBlocks(text, md, onChoose, interactive) {
     last = match.index + match[0].length;
   }
   if (last < text.length) parts.push(h("div", { class: "md", html: renderMarkdown(text.slice(last), md) }));
-  return h("div", {}, parts);
+  return h("div", { class: "msg-text" }, parts);
 }
 
 function blockEl(kind, data, onChoose, interactive) {

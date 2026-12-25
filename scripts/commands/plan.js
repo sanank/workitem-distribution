@@ -43,14 +43,14 @@ function list(ctx) {
   console.log(`  ${"Session".padEnd(17)} ${"Phase".padEnd(10)} ${"Drafts".padEnd(7)} ${"Cost".padEnd(7)} Title`);
   for (const s of sessions) {
     const made = s.confirmed && s.confirmed.length ? `  → ${s.confirmed.map((c) => `WI#${pad(c.id)}`).join(", ")}` : "";
-    console.log(`  ${s.id.padEnd(17)} ${s.phase.padEnd(10)} ${String(s.drafts).padEnd(7)} ${("$" + (s.costUsd || 0).toFixed(2)).padEnd(7)} ${s.title || "(untitled)"}${made}`);
+    console.log(`  ${s.id.padEnd(17)} ${s.phase.padEnd(10)} ${String(s.drafts).padEnd(7)} ${("$" + (s.costUsd || 0).toFixed(2)).padEnd(7)} ${s.name}${made}`);
   }
   console.log("\nShow one: workitem --plan <session>   Create the WI(s): workitem --plan --confirm <session>");
 }
 
 function show(ctx, id) {
   const s = plan.getSession(ctx, id);
-  console.log(`${s.title || "(untitled)"}  [${s.phase}]  ${s.id}`);
+  console.log(`${s.name}  [${s.phase}]  ${s.id}`);
   console.log(`Messages: ${s.messages.length}   Cost: $${(s.costUsd || 0).toFixed(2)}${s.busy ? "   (agent is working)" : ""}`);
   if (s.status === "confirmed") {
     console.log(`\nConfirmed: ${(s.confirmed || []).map((c) => `WI#${pad(c.id)} ${c.title} (${c.file})`).join(", ")}`);
