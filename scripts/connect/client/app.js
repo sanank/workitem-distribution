@@ -81,6 +81,7 @@ const PROJECT_ROUTES = [
 const HOME_ROUTES = [
   { re: /^\/?$/, nav: "home", load: () => import("./views/home.js") },
   { re: /^\/projects$/, nav: "home", load: () => import("./views/home.js") },
+  { re: /^\/remotes$/, nav: "remotes", live: false, load: () => import("./views/remotes.js") },
   { re: /^\/doc$/, nav: "guide", load: () => import("./views/guide.js") },
   { re: /^\/ask$/, nav: "ask", live: false, load: () => import("./views/ask.js") },
   { re: /^\/ask\/([^/]+)$/, nav: "ask", live: false, load: () => import("./views/ask.js") },

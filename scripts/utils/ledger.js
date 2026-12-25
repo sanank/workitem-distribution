@@ -337,3 +337,9 @@ function formerProjectNumbers(wiRoot, user, n) {
 
 module.exports.upgradeToV110 = upgradeToV110;
 module.exports.formerProjectNumbers = formerProjectNumbers;
+
+/** Is this username in the project's ledger, as someone on a WI or as the author of a change? */
+function hasUser(wiRoot, name) {
+  return readLedger(wiRoot).events.some((e) => e.user === name || e.by === name);
+}
+module.exports.hasUser = hasUser;

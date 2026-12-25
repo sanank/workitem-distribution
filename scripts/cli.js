@@ -32,6 +32,8 @@
  *   workitem --work [WI#NNN] [--done]          (guard: allow project edits for one WI)
  *   workitem --unguard [minutes] --reason "<why>" | --end   (user only)
  *   workitem --test [wi-id]
+ *   workitem --remote [key <host> --generate | setup <address> | test [host] | key [host]]
+ *            (setup and key: [--generate | --key <path>] [--alias <name>]; setup: [--existing] [--trust <fingerprint>])
  *   workitem --tools [--install <name> | --uninstall <name> | --detect]
  *   workitem [WI#NNN]            (resume — only when it is the sole argument)
  *   workitem <free text...>      (asks: "Did you mean a new WI?")
@@ -369,6 +371,17 @@ function parseArgs(argv) {
       parsed.command = "whoami";
     } else if (arg === "--set") {
       parsed.flags.set = i + 1 < args.length && !args[i + 1].startsWith("-") ? args[++i] : "";
+    } else if (arg === "--remote") {
+      parsed.command = "remote";
+      parsed.flags.remoteArgs = [];
+      i = takePositionals(i, parsed.flags.remoteArgs);
+    } else if (arg === "--generate") {
+      parsed.flags.generate = true;
+    } else if (arg === "--existing") {
+      parsed.flags.existing = true;
+    } else if (arg === "--key" || arg === "--trust" || arg === "--alias") {
+      // validated by commands/remote.js; a missing value prints the usage
+      parsed.flags[arg.slice(2)] = i + 1 < args.length && !args[i + 1].startsWith("-") ? args[++i] : "";
     } else if (arg === "--login") {
       parsed.command = "login";
     } else if (arg === "--assign" || arg === "--add-coworker" || arg === "--add-reviewer" || arg === "--unassign") {
@@ -680,7 +693,7 @@ function handleNextId(flags, wiRoot) {
   const identity = require("./utils/identity");
   let a;
   try {
-    a = allocate(wiRoot, identity.readIdentity());
+    a = allocate(wiRoot, identity.currentUser());
   } catch (e) {
     console.log(`Error: ${e.message}`);
     process.exit(1);
@@ -695,7 +708,7 @@ function handleNextId(flags, wiRoot) {
     console.log(`Allocated #${pad(a.project)}`);
     console.log(`  Line 1:      #${pad(a.project)}`);
     console.log("  Schema:      1.0.0  (templates/v1.0.0/workitem.md)");
-    console.log(identity.readIdentity() ? "  No ledger yet: run workitem --init to start it; later WIs are written as v1.1.0." : "  No username stored: " + identity.SET_HINT);
+    console.log(identity.currentUser() ? "  No ledger yet: run workitem --init to start it; later WIs are written as v1.1.0." : "  No username stored: " + identity.SET_HINT);
   }
   console.log(`  File:        ${flags.title ? generateWIFileName(a.project, flags.title) : `${pad(a.project)}_<slug>.md`}`);
 }
@@ -716,12 +729,17 @@ function handleGroup(flags, wiRoot) {
 /** --work WI#NNN (taking it up for implementation) / --work --done / --work (show) */
 function handleWork(flags, wiRoot) {
   const guard = require("./utils/guard");
-  const { lookupWI, readWIStatus } = require("./utils/wi-utils");
+  const { lookupWI, readWIStatus, decisionsCheck } = require("./utils/wi-utils");
   const label = (a) => `WI#${String(a.id).padStart(3, "0")} ${a.title}`.trim();
 
   if (flags.done) {
     const prev = guard.clearActive(wiRoot);
     console.log(prev ? `Done with ${label(prev)} — project edits are guarded again.` : "No WI was active.");
+    if (prev && ["missing", "open"].includes(decisionsCheck(path.join(wiRoot, prev.file || "")))) {
+      const { findDoc, DECISIONS_SLUG } = require("./commands/doc");
+      const command = findDoc(wiRoot, DECISIONS_SLUG) ? "--doc --revise" : "--doc";
+      console.log(`Reminder: did this WI make or change an architecture decision? Record it in the KB: workitem ${command} ${DECISIONS_SLUG}`);
+    }
     return;
   }
   if (!flags.wiId) {
@@ -946,7 +964,7 @@ function handleNew(flags, wiRoot) {
 
   console.log("Entering planning mode for a new workitem...\n");
   const identity = require("./utils/identity");
-  if (!identity.readIdentity()) console.log("No username is stored yet (needed for personal WI numbers). " + identity.SET_HINT + "\n");
+  if (!identity.currentUser()) console.log("No username is stored yet (needed for personal WI numbers). " + identity.SET_HINT + "\n");
 
   if (flags.title) {
     console.log(`Title: ${flags.title}`);
@@ -1022,6 +1040,12 @@ function showHelp() {
   console.log("  --unguard [minutes] --reason \"<why>\"  Allow edits without a WI (user only; --unguard --end stops it)");
   console.log("  WI#NNN                          Resume a workitem (your personal number, see below)");
   console.log("  --whoami [--set <name>]         Show / set your username (stored per machine)");
+  console.log("  --remote                        Git hosts set up on this machine, their keys and last test");
+  console.log("  --remote key <host> --generate  Step 1: make a key for a git host and show it (--key <path>: use your own)");
+  console.log("  --remote setup <address>        Step 2: connect to a repo and test it (makes a key too, if there is none)");
+  console.log("  --remote setup <address> --existing  Use your own git access for this host instead of its key");
+  console.log("  --remote setup|key ... --alias <name>  A second account on the same host, with its own key: git@<name>:me/repo.git");
+  console.log("  --remote test [host] | key [host]  Test the connection / print the public key again");
   console.log("  --login                         Reserved for the portal; explains how identity is set");
   console.log("  --next-id [title]               Take the next WI number for a draft (writes the ledger row)");
   console.log("  --assign | --add-coworker | --add-reviewer | --unassign <user> WI#NNN   Change who is on a WI");
@@ -1032,12 +1056,20 @@ function showHelp() {
   console.log("  --team WI#NNN = the project number; --user <name> WI#NNN = that person's; --me WI#NNN = yours, explicitly.");
 }
 
+/** Is this name already used in the ledger of the project we are in? (An older name may have capitals.) */
+function usernameInLedger(name) {
+  const wiRoot = findWIRoot(findProjectRoot());
+  if (!wiRoot) return false;
+  const { hasUser } = require("./utils/ledger");
+  return (isMonorepo(wiRoot) ? listProjects(wiRoot).map((p) => path.join(wiRoot, p)) : [wiRoot]).some((r) => hasUser(r, String(name || "").trim()));
+}
+
 /** --whoami: show the stored username; --whoami --set <name>: store it. A human at a terminal is asked once. */
 function handleWhoami(flags) {
   const identity = require("./utils/identity");
   const store = (name) => {
     try {
-      const d = identity.setIdentity(name);
+      const d = identity.setIdentity(name, { known: usernameInLedger(name) });
       console.log(`Username set: ${d.username}  (${identity.identityPath()})`);
     } catch (e) {
       console.log(`Error: ${e.message}`);
@@ -1045,7 +1077,7 @@ function handleWhoami(flags) {
     }
   };
   if (flags.set !== undefined) return store(flags.set);
-  const d = identity.readIdentity();
+  const d = identity.currentUser();
   if (d) {
     console.log(`You are: ${d.username}${d.userId ? ` (portal id ${d.userId})` : ""}  (${identity.identityPath()})`);
     return;
@@ -1119,7 +1151,7 @@ function resolveTarget(parsed, wiRoot) {
     return true;
   }
   const { readWIStatus, formatWIRef } = require("./utils/wi-utils");
-  const identity = require("./utils/identity").readIdentity();
+  const identity = require("./utils/identity").currentUser();
   const write = t.write || (parsed.command === "lint" && !!f.fix);
   const r = resolveWI(wiRoot, typed, { team: f.team, me: f.me, user: f.user, identity, write });
 
@@ -1181,7 +1213,7 @@ function main() {
   if (parsed.command === "init") {
     handleInit(parsed.flags);
     const identity = require("./utils/identity");
-    if (!identity.readIdentity()) console.log("\nNo username is stored yet. " + identity.SET_HINT);
+    if (!identity.currentUser()) console.log("\nNo username is stored yet. " + identity.SET_HINT);
     return;
   }
   // connect serves every registered project; it resolves the project(s) itself
@@ -1197,6 +1229,11 @@ function main() {
   }
   if (parsed.command === "login") {
     return handleLogin();
+  }
+  // remote access is per machine too
+  if (parsed.command === "remote") {
+    parsed.flags.remoteArgs.push(...parsed.positional); // an address after the options
+    return require("./commands/remote").remote(parsed.flags).then((code) => (process.exitCode = code));
   }
   // update works on the installed skill, not on a project
   if (parsed.command === "update") {

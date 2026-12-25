@@ -19,6 +19,10 @@ This table is the command reference: `SKILL.md` routes to these sections, and th
 | `WI#NNN` or `NNN` — the **only** argument | Resume that WI. The `#` is required: `WI006` is free text | [Resume Workitem](#resume-workitem) |
 | `[--team \| --me \| --user <name>] WI#NNN` | How a typed number is read, with resume, `--work`, `--commit`, `--status`, `--lint`, `--group`, `--test` and the people commands (`--assign`, `--reassign`, …): plain = your personal number (falls back to the project number), `--team` = the project number, `--user` = that person's, `--me` = yours explicitly | [WI Numbers and Identity](#wi-numbers-and-identity) |
 | `--whoami [--set <name>]` | Show / store your username (`~/.workitem/identity.json`; never your git name). Needs no `.workitems/` | [WI Numbers and Identity](#wi-numbers-and-identity) |
+| `--remote` | Git hosts set up on this machine: access, key, last test. Needs no `.workitems/` | [Remote](#remote) |
+| `--remote key <host> --generate [--alias <name>]` | Step 1: make a key for a host and show it with the page to add it (`--key <path>`: use your own). No repo needed | [Remote](#remote) |
+| `--remote setup <address> [--generate \| --key <path> \| --existing] [--alias <name>] [--trust <fingerprint>]` | Give this machine access to a git host and test it; keeps an access that already works | [Remote](#remote) |
+| `--remote test [host]` / `--remote key [host]` | Test one host or all (exit 1 if any fails) / print the public key and where to add it | [Remote](#remote) |
 | `--login` | Reserved for the portal; explains how identity is set until then | [WI Numbers and Identity](#wi-numbers-and-identity) |
 | `--assign <user> WI#NNN` / `--add-coworker <user> WI#NNN` / `--add-reviewer <user> WI#NNN` | Add a person to a WI with their next personal number (a v1.0.0 WI is upgraded to the v1.1.0 header first) | [People on a WI](#people-on-a-wi) |
 | `--unassign <user> WI#NNN` / `--reassign <from> <to> WI#NNN` | Remove a person (never the owner) / swap one person for another in the same role | [People on a WI](#people-on-a-wi) |
@@ -143,7 +147,7 @@ Modes are fluid — transitions happen naturally with announcements only at crit
 - User describes their work, feature, or task.
 - Tool assesses based on project graph, user inputs, docs, designs.
 - Iterative discussion to clarify scope and requirements.
-- Tool reads `project-graph.json` and `conventions.json` for context.
+- Tool reads `project-graph.json` and `conventions.json` for context, and the latest `doc/architecture-decisions/` when it exists. A plan that goes against a recorded decision says which one and asks the user ([Architecture decisions](#architecture-decisions)).
 
 ### 2. Debate
 
@@ -201,6 +205,11 @@ When the discussion reaches a conclusive stage:
 
 ### 7. Closure
 
+- **Architecture decisions:** answer the completion check "Architecture decisions recorded in the KB, or none made".
+  1. Look for decisions in the WI: its Debate Log, its Logs, and where the result differs from the plan.
+  2. None found → tick the check and log "No architecture decision made". Don't ask.
+  3. Some found → list them and ask the user which to record (`multiSelect`). Then run `--doc --revise architecture-decisions` (first time: `--doc architecture-decisions`), add or change the rows, show the user the change, and tick the check.
+  4. An older WI without this check gets the same treatment; `--work --done` prints a reminder when a finished WI has no such check or it is open. It never blocks.
 - Add completion note to the WI.
 - Final log entry.
 - Mark all completion checks.
@@ -366,7 +375,7 @@ Any input whose first word is not a `--flag` and which is not a lone WI token (`
 
 In a team project every WI has a **project number** (the file name, line 1 of the file) and, per linked person, a **personal number** (their `[user] [WI#NNN]` person line, [Identity header (v1.1.0)](#identity-header-v110)).
 
-**Identity.** `~/.workitem/identity.json` (`WORKITEM_HOME` moves it) holds `{ username, userId?, setAt }` — the username the user will have on the portal; never taken from git `user.name`. `workitem --whoami` shows it; `workitem --whoami --set <name>` stores it (letters, digits, `.`, `_`, `-`; starts with a letter or digit). A human at a terminal running `--whoami` with nothing stored is asked once. `--login` is reserved for the portal (Chapter 5) and only explains this.
+**Identity.** `~/.workitem/identity.json` (`WORKITEM_HOME` moves it) holds `{ username, userId?, setAt }` — the username the user will have on the portal; never taken from git `user.name`. `workitem --whoami` shows it; `workitem --whoami --set <name>` stores it (letters, digits, `.`, `_`, `-`; starts with a letter or digit). New usernames are lowercase, here and when someone new is added to a WI, because the name will become a folder and a branch; a name already stored, or already in the project's ledger, keeps its capitals. A human at a terminal running `--whoami` with nothing stored is asked once. `--login` is reserved for the portal (Chapter 5) and only explains this.
 
 - **When to ask (agent):** at `--init` and at the first `--new` the CLI says "No username is stored yet". Ask the user for their username once (a plain question, not AskUserQuestion), then run `workitem --whoami --set <name>`. The CLI checks the name, so this is not free text passed through the shell.
 
@@ -386,6 +395,8 @@ With a command, the scope flag can stand before the command, before the number o
 - Output names a WI by both numbers when they differ: `WI#123 · [sanan] WI#007`.
 - **The agent works from file contents, which use project numbers:** resolve what the user typed once ([Resume Workitem](#resume-workitem)), then always pass `--team` with the project number.
 - The connect web view and its URLs use project numbers only.
+
+Code that needs to know who is using the tool calls `currentUser()` (`utils/identity.js`): `{ username, userId, source }` or null. `source` is `"whoami"` until the cloud service can sign people in.
 
 ### People on a WI
 
@@ -522,12 +533,24 @@ doc/
 4. Fill every section. Every non-obvious claim must trace to a `Sources` row. Record access dates.
 5. Set `subject.version` and the summary. Commit happens automatically for scaffold/revise; content edits are committed with the next aux commit or `--commit`.
 
+### Architecture decisions
+
+Every project has one doc for its decisions: `doc/architecture-decisions/` (kind `project-rule`, template `templates/v1.0.0/kb-decisions.md`). It is read before planning and updated when a WI closes.
+
+- **One row per decision:** number, decision, why, what was not chosen, source. One table per topic, headed Built (in the code) or Planned (agreed, not written yet); undecided points go under Open.
+- **What belongs here:** a decision that limits later work, such as structure, storage, formats or security, or a rejected way that someone may suggest again. The full discussion stays in the WI's Debate Log; the row links to it.
+- `(user)` marks a decision the user made in a discussion.
+- Numbers are never reused. A replaced decision keeps its row and names the one that replaced it.
+- A reason that isn't written down anywhere is "unknown", never a guess.
+- When a WI builds a planned decision, move the row to Built.
+
 ### Commands
 
 | Command | Behaviour |
 | --- | --- |
 | `--doc` | List docs (kind, latest draft, updated, groups, flags: stale / template problems), groups, project dependencies with no doc |
 | `--doc <name> [--kind k] [--title "t"]` | Create the doc (refuses if it exists — use revise) |
+| `--doc architecture-decisions` | Create the project's decisions doc, from its own template |
 | `--doc --group <name> [--describe "d"]` | Define or update a group (the user's own name and definition) |
 | `--doc --group <name> <slug>...` | Tag docs with the group (creates the group if needed) |
 | `--doc --revise` | Print the option list; agent asks the user which to revise (multi-select) |
@@ -621,6 +644,7 @@ The portal answers at `http://workitem.localhost/`. The name needs no DNS or hos
 | Page | Content |
 | --- | --- |
 | Projects (`#/`) | Every registered project (name, id, folder, last opened), then **Workitem**: what the tool is, the flow, what it offers (Scratch links to its section in the Guide), main commands with copy buttons, *Read more* and *Ask about Workitem* |
+| Remotes (`#/remotes`) | The git hosts this machine can reach ([Remote](#remote)): kind of access, last test, *Test*, public key with *Copy* and the page to add it. *New key* makes a key first, *Connect a repo* checks the access and leads through what is missing. Needed only to share workitems |
 | Guide (`#/doc`) | This spec (its § Commands is the command reference), with a contents list; `#/doc?section=scratch` opens a section |
 | Ask the agent (`#/ask`, `#/ask/<scratch>`) | A general saved chat ([Scratch](#scratch)) that can also answer questions about Workitem from this spec. The *Ask about Workitem* buttons open it |
 
@@ -712,7 +736,8 @@ Every chat is a saved scratch: what the user sees is in [Scratch](#scratch). How
 - Every `/api` call needs the connect token injected into the page; other sites cannot read the page, so they cannot call the API.
 - The token **persists** in `~/.workitem/connect-session.json` (user-only permissions, same trust level as `projects.json`) with the last port, so a restart keeps open tabs working. This does not widen exposure: the server still binds to 127.0.0.1 and checks `Host`. `--connect --reset-token` revokes it: a new token, a running server restarts on the same port, open pages reload once. `--connect --stop` keeps it.
 - Project routes need `?projId=`; unknown ids get 404, moved/deleted projects 410.
-- Read-only: no endpoint writes to `.workitems/` or the project, except planning (its session folder, also from a scratch with `/plan` or a scratch mention, and the WI files on Confirm) and the KB Lab.
+- Read-only: no endpoint writes to `.workitems/` or the project, except planning (its session folder, also from a scratch with `/plan` or a scratch mention, and the WI files on Confirm) and the KB Lab. The remote routes below change only the git config of `.workitems/` clones.
+- **Remotes** (`GET /api/remotes`, `POST /api/remotes/key`, `/setup` and `/test`) belong to the machine, not to a project. They reach the network, write `~/.workitem/remotes.json` and `~/.workitem/.ssh/`, and set or remove `core.sshCommand` in the `.workitems/` gits of registered projects. They run the same code as `--remote`, without a shell and without prompts, one setup at a time (409 otherwise). An answer holds the public key and the path of the private key, never its content. Agents get no access to `~/.workitem/.ssh/`.
 - **Attachment uploads** are the only routes that store a user's files: `POST /api/plan/:id/attachments` and `POST /api/scratch/:id/attachments` (`DELETE …/:attId` removes one that wasn't sent, `GET …/:attId` shows one). Plan uploads go to `.workitems/drafts/<session>/attachments/`; chat uploads to `~/.workitem/scratchpads/<id>/attachments/`, never into the project, deleted with the scratch. Limits: 10 MB per file, 10 files and 25 MB per message, and an allow-list of image, text, data and source types. They need the same token and `Host` checks as every route. Files are sent back with `nosniff`; only images are shown in the page, everything else is a download. `GET /api/workitems/:id/assets/:file` serves only names that the WI's `NNN_assets/` folder lists.
 - **Scratches** are plain files in the user's `~/.workitem/scratchpads/`, on this machine only. Ids are checked before they become a path. An agent never gets the folder of another scratch, only a copy of what was mentioned, without the skipped parts; in planning that copy is in the session folder in `.workitems/drafts/`, and the agent is told not to name or link it.
 - Unsent-text drafts stay in the browser's `localStorage` — never sent to the server — and are pruned after 7 days.
@@ -726,6 +751,7 @@ connect/
 │   ├── lifetime-preset.json # shipped lifetime preset (merged with utils/connect-settings.js)
 │   ├── connect-session.js   # persisted token + last port
 │   ├── index.js       # static files, token + host checks, projId resolution, route dispatch, port fallback
+│   ├── remotes.js     # git hosts of this machine (Remotes page), over utils/remote-setup.js
 │   ├── routes.js      # API table — add routes here (e.g. cross-agent messaging, GUI planning)
 │   ├── data.js        # read-only views over .workitems/
 │   ├── tokens.js      # transcript parsing
@@ -926,6 +952,73 @@ These are not the terminal commands of [Commands](#commands).
 `/workitem --test [WI#NNN]`
 
 *Placeholder — to be designed.*
+
+---
+
+## Remote
+
+`workitem --remote setup <address>` gives this machine working git access to a host (GitHub, Azure DevOps or another one). It ends at a tested connection; nothing is cloned, pushed or synced. Only needed to share workitems through a git remote.
+
+**In two steps:**
+
+| Step | Command | Result |
+| --- | --- | --- |
+| 1. Key | `workitem --remote key github.com --generate` | Makes the key and shows it with the page to add it. Connects to nothing. Again: the same key |
+| 2. Repo | `workitem --remote setup git@github.com:me/repo.git` | Uses that key, tests the connection and finishes |
+
+`setup` alone does both, and at a terminal it waits while you add the key. One key serves every repo on a host. What `setup` does:
+
+1. **What is there stays.** A key set up for this host (or alias) is used again, and setup never leaves it by itself, because other repos rely on it. Without one, git is tried first with the user's own setup (SSH or HTTPS). If it works, the host is recorded as "existing" and nothing else changes.
+2. **Key.** Otherwise: let Workitem generate one (no passphrase, one per host and machine) or use your own by its path. An own key is never copied. `--generate` or `--key <path>` skips step 1 and the question, and so does a key made with `--remote key`. `--existing` goes back to the user's own access for the whole host, if that works; the key file is kept.
+3. **Server.** The server's key is checked before the first contact. For GitHub and Azure DevOps it must match a published fingerprint. For another host its fingerprints are shown and the user confirms (`--trust <fingerprint>` without a terminal).
+4. **Public key.** If the host doesn't know the key yet, the public key and the page to add it are shown. Add it to your account, not to one repo.
+5. **Test** with `git ls-remote`. This proves that you can read the repo; whether you may push is up to the host. An empty repo counts as connected.
+6. **Link.** The `.workitems` gits of registered projects that have an SSH remote on this host get `core.sshCommand` in their local git config. Code repos, `~/.ssh` and the global git config are never changed, and neither is a `core.sshCommand` you set yourself.
+
+Running it again continues where it stopped. `setup` exits 0 only when connected. Without a terminal it never waits: it prints the command to run and exits 1.
+
+- **Agent:** ask the user which key to use, then run `setup` with `--generate` or `--key`. Show them the public key and the page. Never confirm a fingerprint for them, and never read or print a private key.
+- **Which key:** the host name in the address decides, never the owner or the repo. One name has one key, and ssh offers only that one. A key belongs to an account: one key reaches everything that account can, and two accounts can't share it.
+- **Alias:** `--alias work` is for a second account on a host. It gets its own key (`.ssh/github-work`) and its own entry in the config, and the repo's address becomes `git@work:me/repo.git`. An alias has no dots, stands for one host, and exists on this machine only: give others the address with the real host. Your own `~/.ssh/config` is not used for it.
+- **HTTPS:** a working login is accepted. Guided setup is SSH only; for GitHub and Azure DevOps the matching SSH address is offered. A name, password or token inside an address is dropped before anything is stored or shown.
+
+| Host | Generated key | Note |
+| --- | --- | --- |
+| GitHub | ECDSA P-384 | |
+| Azure DevOps | RSA 3072 | It supports only RSA, and keys there can expire |
+| Other | ECDSA P-384 | Use `--key` if the host needs another type |
+
+**Files** (this machine only, never synced; `WORKITEM_HOME` moves them):
+
+```
+~/.workitem/
+├── remotes.json      hosts: mode (existing | generated | own), address, key path, last test
+└── .ssh/             only your user account can read it
+    ├── config        written from remotes.json; changes by hand are lost
+    ├── known_hosts
+    └── github, github.pub, azure, github-work (an alias), ...
+```
+
+**When it fails**, the next step is shown with git's own message below it:
+
+| Reason | What to do |
+| --- | --- |
+| `key-unknown` | Add the public key on the host (`--remote key`), then `--remote test` |
+| `key-expired` | Add or extend the key on the host |
+| `key-passphrase` | Add the key to `ssh-agent`. On Windows git uses its own `ssh`, which can't see the Windows agent service; or use `--generate` |
+| `key-missing`, `key-invalid` | Give the path of an OpenSSH private key again |
+| `key-permissions` | Run the command shown, so that only you can read the key |
+| `repo-not-found` | The key may be fine: check the address, and ask for access to the repo. If it belongs to another account, use that account's key: the message names the other keys you have for this host, or give it one with `--alias`. A connection that works for another repo is not changed |
+| `server-key-unknown` | Run setup for this host again |
+| `server-key-changed` | Stop, and compare the fingerprint with the host's published one before going on |
+| `ssh-too-old` | The server answered, but the SSH programs here can't connect to it: install the latest Git |
+| `unreachable` | Check the network, VPN or firewall |
+| `https-no-access`, `https-key` | Sign in with git first, or use the SSH address |
+| `no-git`, `no-ssh` | Install Git (it brings OpenSSH) |
+
+**Lost laptop:** remove its key on the host. Its comment names the user and the machine (`workitem <username>@<machine>`). A generated key has no passphrase, so do this at once.
+
+**Code:** `utils/remote-hosts.js` (addresses, host table), `remote-run.js` (running git and ssh), `remote-ssh.js` (keys, config, server keys), `remote-test.js` (tests, failures), `remote-link.js` (`linkClone`, `cloneOptions`), `remote-setup.js` (the steps) `commands/remote.js` (the terminal) and `connect/server/remotes.js` (the Remotes page). The `utils` files return results and never print or ask.
 
 ---
 

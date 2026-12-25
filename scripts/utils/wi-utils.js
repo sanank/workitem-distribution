@@ -625,7 +625,7 @@ if (require.main === module) {
         console.log("Usage: wi-utils next-id <wi-root>");
         process.exit(1);
       }
-      const id = getNextId(path.resolve(wiRoot), require("./identity").readIdentity());
+      const id = getNextId(path.resolve(wiRoot), require("./identity").currentUser());
       console.log(id);
       break;
     }
@@ -671,7 +671,19 @@ if (require.main === module) {
   }
 }
 
+/**
+ * The closing question of a finished WI: were its architecture decisions recorded?
+ * @returns {"done"|"open"|"missing"|null}  null: the WI still has open items, so it isn't closing
+ */
+function decisionsCheck(wiFilePath) {
+  const st = readWIStatus(wiFilePath, { verbose: true });
+  if (st.error || !st.progress.items.total || st.progress.items.completed < st.progress.items.total) return null;
+  const check = (st.completionCheckItems || []).find((c) => /architecture decisions/i.test(c.label));
+  return !check ? "missing" : check.completed ? "done" : "open";
+}
+
 module.exports = {
+  decisionsCheck,
   formatWIRef,
   peopleFromHeader,
   readMeta,

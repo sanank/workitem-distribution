@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { ensureHome, getProject, isValidProjectId } = require("../../utils/registry");
-const { readIdentity } = require("../../utils/identity");
+const { currentUser } = require("../../utils/identity");
 const { readJson, writeJsonAtomic, createLock, sessionTitle } = require("./session-store");
 const { openStream, runAgent, projectGuide } = require("./chat");
 const attachments = require("./attachments");
@@ -269,7 +269,7 @@ const keep = (id) => mustRead(id).expiresAt && update(id, (s) => (s.expiresAt = 
 function create(ctx, body, title = null) {
   const id = newId(title || (body && body.text));
   const now = Date.now();
-  const user = readIdentity();
+  const user = currentUser();
   fs.mkdirSync(dirOf(id), { recursive: true });
   writeJsonAtomic(metaFile(dirOf(id)), {
     id,

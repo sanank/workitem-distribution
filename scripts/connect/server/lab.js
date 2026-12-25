@@ -142,7 +142,7 @@ function createSession(ctx, body = {}) {
     // Start from the KB template, like `workitem --doc <name>`
     const isPackage = ["library", "framework"].includes(kind);
     const meta = { slug, title: body.title || subject, kind, groups: [], version: "0.0.1", created: null, updated: null, subject: isPackage ? { name: subject, version: null } : null, basedOn: null };
-    const template = fs.readFileSync(docs.TEMPLATE_PATH, "utf-8");
+    const template = fs.readFileSync(docs.templatePath(slug), "utf-8");
     fs.writeFileSync(
       path.join(dir, DRAFT),
       template
@@ -199,7 +199,7 @@ function labPrompt(ctx, s, dir) {
     `- Your draft (the ONLY file you may write): ${path.join(dir, DRAFT)} — in your current directory`,
     `- Project root (read-only): ${ctx.projectRoot}; workitem data: ${ctx.wiRoot} (doc/ holds the other KB docs)`,
     `- KB rules (section "Knowledge Base"): ${spec}`,
-    `- KB template: ${docs.TEMPLATE_PATH}`,
+    `- KB template: ${docs.templatePath(s.slug)}`,
     "",
     "## How to work",
     "1. Find the version the project actually uses (package.json, lockfile, node_modules/<pkg>/package.json, go.mod, …).",

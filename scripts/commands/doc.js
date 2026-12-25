@@ -36,6 +36,11 @@ const SCHEMA_VERSION = "1.0.0";
 const DEFAULT_STALE_DAYS = 90;
 const TEMPLATE_PATH = path.join(__dirname, "..", "templates", "v1.0.0", "kb.md");
 
+// The one doc every project should have: its architecture decisions (own template, kind project-rule)
+const DECISIONS_SLUG = "architecture-decisions";
+const DECISIONS_TEMPLATE_PATH = path.join(__dirname, "..", "templates", "v1.0.0", "kb-decisions.md");
+const templatePath = (slug) => (slug === DECISIONS_SLUG ? DECISIONS_TEMPLATE_PATH : TEMPLATE_PATH);
+
 const KINDS = [
   "library",
   "framework",
@@ -311,7 +316,8 @@ function createDoc(wiRoot, name, opts = {}) {
     console.log("Error: doc name must contain letters or digits.");
     process.exit(1);
   }
-  const kind = opts.kind || "library";
+  const decisions = slug === DECISIONS_SLUG;
+  const kind = opts.kind || (decisions ? "project-rule" : "library");
   if (!KINDS.includes(kind)) {
     console.log(`Error: unknown kind '${kind}'. Kinds: ${KINDS.join(", ")}`);
     process.exit(1);
@@ -338,7 +344,7 @@ function createDoc(wiRoot, name, opts = {}) {
   const isPackage = ["library", "framework"].includes(kind);
   const meta = {
     slug,
-    title: opts.title || name,
+    title: opts.title || (decisions ? "Architecture decisions" : name),
     kind,
     groups,
     version,
@@ -348,7 +354,7 @@ function createDoc(wiRoot, name, opts = {}) {
     basedOn: null,
   };
 
-  const template = fs.readFileSync(TEMPLATE_PATH, "utf-8");
+  const template = fs.readFileSync(templatePath(slug), "utf-8");
   const content = template
     .replace("{{title}}", meta.title)
     .replace("{{meta}}", JSON.stringify(meta, null, 2))
@@ -365,7 +371,11 @@ function createDoc(wiRoot, name, opts = {}) {
 
   console.log(`Created doc '${slug}' [${kind}] draft ${version}`);
   console.log(`File: ${file}`);
-  console.log("\nNext: research from current sources, then fill Sources, Knowledge, Project Usage, Pitfalls.");
+  console.log(
+    decisions
+      ? "\nNext: one row per decision, from the workitems' debate logs and the code. A reason that isn't written down is \"unknown\"."
+      : "\nNext: research from current sources, then fill Sources, Knowledge, Project Usage, Pitfalls."
+  );
   return { created: true, slug, file };
 }
 
@@ -603,7 +613,8 @@ function handleDiff(wiRoot, name, from, to) {
 function handleList(wiRoot, projectRoot) {
   ensureDocRoot(wiRoot);
   rebuildIndex(wiRoot);
-  const docs = listDocs(wiRoot);
+  // the decisions doc first: it is read before every plan
+  const docs = listDocs(wiRoot).sort((a, b) => (b.slug === DECISIONS_SLUG) - (a.slug === DECISIONS_SLUG));
   const docMeta = readDocMeta(wiRoot);
   const deps = readProjectDeps(wiRoot, projectRoot);
 
@@ -620,6 +631,10 @@ function handleList(wiRoot, projectRoot) {
       );
     }
     console.log();
+  }
+
+  if (!docs.some((d) => d.slug === DECISIONS_SLUG)) {
+    console.log(`No architecture decisions recorded yet. Start with: workitem --doc ${DECISIONS_SLUG}\n`);
   }
 
   const groupNames = Object.keys(docMeta.groups);
@@ -672,5 +687,6 @@ module.exports = {
   bumpVersion,
   writeKbMeta,
   docRoot,
-  TEMPLATE_PATH,
+  templatePath,
+  DECISIONS_SLUG,
 };

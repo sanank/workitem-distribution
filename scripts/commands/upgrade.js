@@ -17,7 +17,7 @@
 const fs = require("fs");
 const path = require("path");
 const ledger = require("../utils/ledger");
-const { readIdentity, SET_HINT } = require("../utils/identity");
+const { currentUser, SET_HINT } = require("../utils/identity");
 const { listDateFolders, readWIStatus, appendLogRow, upsertStatusEntry } = require("../utils/wi-utils");
 
 class UpgradeError extends Error {}
@@ -50,7 +50,7 @@ function plannedOwner(events, number, username) {
  *   { dryRun, ledger: { started, backfilled }, changes: [{ number, file, owner }], skipped, failed: [{ number, errors }], commit }
  */
 function upgrade(wiRoot, { dryRun = false, identity } = {}) {
-  const me = identity === undefined ? readIdentity() : identity;
+  const me = identity === undefined ? currentUser() : identity;
   if (!me) throw new UpgradeError("No username is stored, so the upgrade cannot name the owner. " + SET_HINT + " Then run workitem --upgrade again.");
 
   const hadLedger = ledger.hasLedger(wiRoot);

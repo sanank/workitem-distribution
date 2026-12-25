@@ -132,12 +132,18 @@ const VERSIONS = [
   {
     version: "1.14.0",
     date: "2026-12-25",
-    status: "current",
+    status: "previous",
     notes: "Easier to read and to write in the web view: a text size setting (A−, A, A+; 14 to 20 px, 15 by default), a chat that keeps your question and the start of its answer in view with \"More below\" to the end, and Copy and Plan buttons on every topic (WI#038). Every plan has a name and can be renamed until it is confirmed; slash commands work anywhere in a message and leave the rest of the text in the box, and /scratch in a plan takes it along to the chat (WI#056). Fixes: the description of a started plan no longer comes back as unsent text, and \"Paused\" goes away when a plan is confirmed (WI#057)",
+  },
+  {
+    version: "1.15.0",
+    date: "2026-12-25",
+    status: "current",
+    notes: "Remote setup: give this machine tested git access to GitHub, Azure DevOps or another host over SSH, as the base for sharing workitems later. workitem --remote uses the access you have, a key it generates or your own key; a second account on a host gets an alias with its own key. Your ~/.ssh and global git config are never changed. Tried with GitHub; Azure DevOps is not confirmed yet (WI#039). The same on the new Remotes page of the web view: test a host, make a key, copy the public key, connect a repo step by step (WI#040). Closing a WI now asks which architecture decisions to record in the knowledge base (WI#058)",
   },
 ];
 
-const CURRENT_VERSION = "1.14.0";
+const CURRENT_VERSION = "1.15.0";
 
 // WI file schema version — separate from the tool version. 1.1.0 (tool 1.7.0)
 // added the identity header; v1.0.0 files are still read and linted.

@@ -404,7 +404,7 @@ function createMeta(wiRoot, branchOpts = {}) {
 function syncLedger(wiRoot) {
   const ledger = require("../utils/ledger");
   const existed = ledger.hasLedger(wiRoot);
-  const r = ledger.backfill(wiRoot, require("../utils/identity").readIdentity());
+  const r = ledger.backfill(wiRoot, require("../utils/identity").currentUser());
   if (r.skipped) log(`Ledger: not started (${r.skipped}). Set it with: workitem --whoami --set <name>, then run --init again.`, 2);
   else if (r.added.length) log(`Ledger: backfilled ${r.added.length} WI(s) into ledger.jsonl`, 2);
   else log(existed ? "Ledger: up to date" : "Ledger: started (ledger.jsonl)", 2);

@@ -26,7 +26,7 @@ const { execSync } = require("child_process");
 const { lint, fix, parseHeader } = require("../../lint/v1.0.0/linter");
 const { parseStructure } = require("./wi-structure");
 const { allocate, applyNumbers, writesV110 } = require("../../utils/ledger");
-const { readIdentity } = require("../../utils/identity");
+const { currentUser } = require("../../utils/identity");
 const { peekNextId, generateWIFileName, ensureDateFolder, formatDateTime, readRestrictedBranches, addToGroup, upsertStatusEntry, appendLogRow } = require("../../utils/wi-utils");
 const { commitPaths } = require("../../commands/commit");
 const { chat } = require("./chat");
@@ -323,7 +323,7 @@ function attachmentRules(s) {
 
 function planningPrompt(ctx, s, dir) {
   const spec = path.join(TOOL_DIR, "skill", "workitem.md");
-  const identity = readIdentity();
+  const identity = currentUser();
   const v110 = writesV110(ctx.wiRoot, identity);
   const schema = v110 ? "v1.1.0" : "v1.0.0";
   const template = path.join(TOOL_DIR, "templates", schema, "workitem.md");
@@ -341,7 +341,7 @@ function planningPrompt(ctx, s, dir) {
     ...sourceRules(s),
     "",
     "## How to work",
-    "1. Plan: understand the task. Read project-graph.json, conventions.json and relevant code/WIs. Ask short clarifying questions only when the answer changes the plan.",
+    "1. Plan: understand the task. Read project-graph.json, conventions.json, the latest doc/architecture-decisions/*-latest.kb.md (if there is one) and relevant code/WIs. If the plan goes against a recorded decision, say which one and ask. Ask short clarifying questions only when the answer changes the plan.",
     "2. Debate: when there are real alternatives, present them as an options block (below) and recommend one. Summarise the decision once the user picks.",
     "3. Draft: when the user asks (\"draft now\") or the plan is settled, write the WI file(s) in your current directory as D1.md, D2.md, … using the template exactly. Then self-review (size limits, dependencies, completeness) and fix your drafts.",
     "4. Review: the user reviews in the page and may ask for changes; edit the drafts in place. The user presses Confirm in the page — do not claim the WI is created.",
@@ -361,6 +361,7 @@ function planningPrompt(ctx, s, dir) {
     "- Placeholders elsewhere: Refer to another draft as WI#9001, WI#9002; the server replaces them with real numbers on confirm.",
     "- Size limits: 5–7 work-items per WI, 3–5 tasks per work-item, max 3 sub-items per task. Split into several drafts when exceeded.",
     "- Anchors, metadata tags, dependency table, Completion Checks, Logs and Completion Note exactly as in the template/example.",
+    "- Keep the completion check about architecture decisions from the template in every WI, unticked.",
     "- The FIRST annexure of the parent/feature WI is `## Annexure/Task Description`: the task description below, verbatim, every line prefixed with `> ` (blank lines become `>`). Do not reword it.",
     ...attachmentRules(s),
     ...titleRules(s, dir),
@@ -474,7 +475,7 @@ function confirm(ctx, id) {
   // Placeholder → real WI number, in draft order. Numbers come from the ledger
   // (never at or below a WI file on disk, never reused); with a stored username
   // and a ledger the WI is written as v1.1.0 with the creator's owner line.
-  const identity = readIdentity();
+  const identity = currentUser();
   const map = {};
   drafts.forEach((d, i) => {
     const ph = d.placeholder || PLACEHOLDER_BASE + i;

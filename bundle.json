@@ -1,18 +1,18 @@
 {
   "name": "workitem",
-  "version": "1.14.0",
-  "commit": "bcb9acf20efc33a81ce3bc1f76720a62bfd318b8",
-  "builtAt": "2026-12-25T08:25:23.655Z",
+  "version": "1.15.0",
+  "commit": "38ca34755e802c042db0423e5760acf73eae79cf",
+  "builtAt": "2026-12-25T15:12:28.423Z",
   "date": "2026-12-25",
-  "notes": "Easier to read and to write in the web view: a text size setting (A−, A, A+; 14 to 20 px, 15 by default), a chat that keeps your question and the start of its answer in view with \"More below\" to the end, and Copy and Plan buttons on every topic (WI#038). Every plan has a name and can be renamed until it is confirmed; slash commands work anywhere in a message and leave the rest of the text in the box, and /scratch in a plan takes it along to the chat (WI#056). Fixes: the description of a started plan no longer comes back as unsent text, and \"Paused\" goes away when a plan is confirmed (WI#057)",
+  "notes": "Remote setup: give this machine tested git access to GitHub, Azure DevOps or another host over SSH, as the base for sharing workitems later. workitem --remote uses the access you have, a key it generates or your own key; a second account on a host gets an alias with its own key. Your ~/.ssh and global git config are never changed. Tried with GitHub; Azure DevOps is not confirmed yet (WI#039). The same on the new Remotes page of the web view: test a host, make a key, copy the public key, connect a repo step by step (WI#040). Closing a WI now asks which architecture decisions to record in the knowledge base (WI#058)",
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "9cc8e6ee6a2a197651dfeb76e997408f56e9eb5d293d5f5eb8689450c5f32d9c"
+      "sha256": "6f176aa9dae6d1b732d7dbe63072bb8dd9674dbdd18a705b2af7d46dcb39b305"
     },
     {
       "path": "scripts/cli.js",
-      "sha256": "69d08590dbb5ac43ff80ea6df3f117cd936acfd8a44f5692019371fccd3586ed"
+      "sha256": "5a86b8987cdeb382c0b7afa01fb37898812a691e4f83cb09655dc5c45aeed058"
     },
     {
       "path": "scripts/commands/commit.js",
@@ -24,7 +24,7 @@
     },
     {
       "path": "scripts/commands/doc.js",
-      "sha256": "a3bb96e29929553f4afe318ead4213ffe1e00cdca3d6181c1c28beecc76d12c2"
+      "sha256": "7eefa574baae0c1abc4f77320119123ec3d6179b64f442cceb4a8d1a68f7d3cd"
     },
     {
       "path": "scripts/commands/feedback.js",
@@ -36,11 +36,11 @@
     },
     {
       "path": "scripts/commands/init.js",
-      "sha256": "683285d8ffd1b73e5cc534899f8fca95bb67588a461b3a4d6ecfe904bc799ac0"
+      "sha256": "97e291dd6e6c86396b12c1cad141937e816c75588639ac80d7e289235461860c"
     },
     {
       "path": "scripts/commands/people.js",
-      "sha256": "9abda8259ec9a4f29d7ac4c5ba2300f0d55db11f6b3d28ed84bc3c5c755cb75c"
+      "sha256": "3362dfb3ad89b9a409f469d9aa19d836c946aa1243ba056f6348b18a333a61c8"
     },
     {
       "path": "scripts/commands/plan.js",
@@ -49,6 +49,10 @@
     {
       "path": "scripts/commands/rebase.js",
       "sha256": "43c75a0e3d21bcb526fcc26791d6d50f6f198055b860ffd3d34792d354e0af37"
+    },
+    {
+      "path": "scripts/commands/remote.js",
+      "sha256": "7841d66c549bd6ffe5222bc888597632ad4fc984f291223aa3ac309e3d265beb"
     },
     {
       "path": "scripts/commands/revise.js",
@@ -68,15 +72,15 @@
     },
     {
       "path": "scripts/commands/upgrade.js",
-      "sha256": "c462500256d28cc5325601fe22fd9521f7291c8a83b81869426d11bfdc34c1bf"
+      "sha256": "9e8345f132a046ed8e5cb2254cea830a21d67fee38e09cc64d4b43dc9c9403ce"
     },
     {
       "path": "scripts/commands/version.js",
-      "sha256": "9bb14654a8310fff2e0707a8c760707f395cc05c6543c5058ffe3841db6cfc44"
+      "sha256": "7a4552918c5798b030593b205fdb64e863c0d07077284786e0130bda2429b1f7"
     },
     {
       "path": "scripts/connect/client/app.js",
-      "sha256": "d26d23fad20e664902c0f2bc0bdbd24b27a6ce01b57559f2d079a081150dbb71"
+      "sha256": "31f752ebb670e3453a30067afd6641b204e7169d90aede11c795dab10fedbfdd"
     },
     {
       "path": "scripts/connect/client/favicon.ico",
@@ -84,7 +88,7 @@
     },
     {
       "path": "scripts/connect/client/index.html",
-      "sha256": "44ac53450484c34b1e13781d4211f9c03e15cec1db20d774a8b712a7c853e464"
+      "sha256": "19171eea074fcbb96d422e72544e9ff7d946cac6274342b944e0e366249ffd94"
     },
     {
       "path": "scripts/connect/client/lib/api.js",
@@ -136,7 +140,7 @@
     },
     {
       "path": "scripts/connect/client/lib/icons.js",
-      "sha256": "b7644cd18c2388a434b8ba98e380267b56321f5128a24d1e644e6a5360d348b3"
+      "sha256": "9dc6b00432d0156c2c7441cfc04e6a0ab923999f15bf466521628800731ba315"
     },
     {
       "path": "scripts/connect/client/lib/lifetime.js",
@@ -165,6 +169,10 @@
     {
       "path": "scripts/connect/client/lib/plan-card.js",
       "sha256": "1f3fe4fc36f1f5064f8b7eb868b8e5fbe9b41a3af464835a377a1910397152c0"
+    },
+    {
+      "path": "scripts/connect/client/lib/remote-text.js",
+      "sha256": "2f9024c1b93731da68ec2ddba9bb5dcf4aa6344e146b5b982f9ce310a03112e9"
     },
     {
       "path": "scripts/connect/client/lib/scratch.js",
@@ -216,7 +224,7 @@
     },
     {
       "path": "scripts/connect/client/styles.css",
-      "sha256": "2aae5d22375c7afc3e1c3467cf1192e32fa6eb9b2911e119b1d19826d4b731bf"
+      "sha256": "97b25ba539238771239764dfa7afcfa54f4b7ac649ae6816875278deb6b99abe"
     },
     {
       "path": "scripts/connect/client/views/ask.js",
@@ -259,6 +267,10 @@
       "sha256": "592d1766c1241fac7410e501e1e1fc4bcd96b2436eca8efef454b7698ad9a969"
     },
     {
+      "path": "scripts/connect/client/views/remotes.js",
+      "sha256": "ad0eae1b8042eda3e1beeb603413b95e4cf12053f28e151a2a3de19194b77f27"
+    },
+    {
       "path": "scripts/connect/client/views/search.js",
       "sha256": "56cd3b71581a819d57ab9c82b8deef9aa797c214c878ea26c3f0679ac3c83b11"
     },
@@ -288,7 +300,7 @@
     },
     {
       "path": "scripts/connect/server/data.js",
-      "sha256": "ff2a6a5021e909f228efcda1bd980780db06c3a708edacd92aa7febc80b3da9f"
+      "sha256": "e62ab0acef63280fc13d6eb647ecfe243cc5fa9ccac16a8e5eb59313d2543625"
     },
     {
       "path": "scripts/connect/server/hub.js",
@@ -300,7 +312,7 @@
     },
     {
       "path": "scripts/connect/server/lab.js",
-      "sha256": "dfc998d36daf40f0410361ab8a60d2f9173b256ea2ae67fabeb66df472505d79"
+      "sha256": "3f159edf332382c11ad20b0b69d13f9ce2cdffe6016de89d65299c66ebc227b2"
     },
     {
       "path": "scripts/connect/server/lifecycle.js",
@@ -320,11 +332,15 @@
     },
     {
       "path": "scripts/connect/server/plan.js",
-      "sha256": "36397bce3390b8354c174c325368814b45e44f88d461e9f8e1c2b710d59a522c"
+      "sha256": "2c53c7ba969c594571b1d77e5141516e2aa8930529de0b6a3dee5d0109664118"
+    },
+    {
+      "path": "scripts/connect/server/remotes.js",
+      "sha256": "34ac2b2af64c22e03fc3c3e5c5c2e9665c11cb41b90e17addb412e3941f20f79"
     },
     {
       "path": "scripts/connect/server/routes.js",
-      "sha256": "0cc22e9eac70ff9dd020e0471f3fd47d27f4f29456c9300ad92e94c90ba6fbc9"
+      "sha256": "1c2a65fa414a3a8633d3170613e011505ecab4f14a23b78aa4092ecb3064403f"
     },
     {
       "path": "scripts/connect/server/scratch-mention.js",
@@ -336,7 +352,7 @@
     },
     {
       "path": "scripts/connect/server/scratch.js",
-      "sha256": "7d3349fc4b6890ad0513e5665d06d46df37138eacfb89bcbd9cea1891bed6944"
+      "sha256": "e46e8802d50006b551139e15d567535e0cf5a7aef409f23b567a8d12fb3c4959"
     },
     {
       "path": "scripts/connect/server/session-store.js",
@@ -380,11 +396,15 @@
     },
     {
       "path": "scripts/skill/workitem.md",
-      "sha256": "bc51ce7ff1bdf30268988c84e08db20e67c7df37e070c2eef4f875b399e1a9a6"
+      "sha256": "67778f8f60ae598db88b0778f5b220c4b64eaf66ed9204d1b3b69cda26de54a1"
     },
     {
       "path": "scripts/templates/v1.0.0/example.md",
-      "sha256": "df21fe540785a9b9d2ec71cb98e9040482190a9fbaf4a681b6b85eebb9190525"
+      "sha256": "8a5760f6de646a42c5b16a719951d9e7053402f1b92c5ea8a0dc7d18226c7ed1"
+    },
+    {
+      "path": "scripts/templates/v1.0.0/kb-decisions.md",
+      "sha256": "a756e14cd06a78d581d327173d465b278af6d7ae21986de00b7b23f543e3dc6c"
     },
     {
       "path": "scripts/templates/v1.0.0/kb.md",
@@ -392,19 +412,19 @@
     },
     {
       "path": "scripts/templates/v1.0.0/workitem.md",
-      "sha256": "ef949798677661e5da5b1311eedadb403cf9ad2acefaa4448772b054f635e223"
+      "sha256": "a9c36dd9fb5bd9e90712b99c214e7ed5c92a51711913f576f566323c01d01a7d"
     },
     {
       "path": "scripts/templates/v1.1.0/example-solo.md",
-      "sha256": "f85ccabb78a1a4d17d77fb691fbfb2a0a7188ad6c1384bf05704a630c60df3d6"
+      "sha256": "d3f376d7d96ac71bc23d5059d42d48d97a7f314964270ee6aefc53d9f79591e8"
     },
     {
       "path": "scripts/templates/v1.1.0/example.md",
-      "sha256": "f26bc6e26be83e360f3203432a33d49c30a019ad7428ed927f2230db63ccca5f"
+      "sha256": "fa2c38256e78fbbb8bdf720fb2f87b1ad95b8cbc7cfbb2d0bfd616c22b98cc80"
     },
     {
       "path": "scripts/templates/v1.1.0/workitem.md",
-      "sha256": "e340f4aaf3e5818ecbf243f1debe23a192f952909e6f201f76531c281ef39475"
+      "sha256": "a5432a3c16c4ad5ea0136078eef164446207efe5ce80c6537d9fe5663c9b1d5c"
     },
     {
       "path": "scripts/tools/catalog.json",
@@ -436,15 +456,39 @@
     },
     {
       "path": "scripts/utils/identity.js",
-      "sha256": "39d44543166e8a985a3523c45bdae165b79cdf3b56de33a269236bb40e86a1e5"
+      "sha256": "dc669c8879d293117a9953e75fb17406f81cac1f279153613767d4db9eabbabd"
     },
     {
       "path": "scripts/utils/ledger.js",
-      "sha256": "22c48b0d66e8a6b5174fe2caadfc9e5c8b6434440b583adab385ef979a73356d"
+      "sha256": "12e02d548ecb9594f5556c13f9504da51fb6aeac29ede337026cda85009cd5d2"
     },
     {
       "path": "scripts/utils/registry.js",
       "sha256": "1ec5dfbbb17813a686f29d2085496a06b98854550328aa060ec179a43fab10e9"
+    },
+    {
+      "path": "scripts/utils/remote-hosts.js",
+      "sha256": "3c1a5ec395254d02ffba9f085871cd5d912635e8eaa1e88b498cebe2fd784106"
+    },
+    {
+      "path": "scripts/utils/remote-link.js",
+      "sha256": "e1183d2d403856e2469b12cd49fc726863860fb3e62fd02053ca85e2b7366892"
+    },
+    {
+      "path": "scripts/utils/remote-run.js",
+      "sha256": "f44330a91ba1f4afc141d855cc33854e3688c12bdceda91f7a9bfbff47a214af"
+    },
+    {
+      "path": "scripts/utils/remote-setup.js",
+      "sha256": "d7fe827bee4270bcc17ae6b395760327c8a94fc30fe4443a8e0f67fa327942dc"
+    },
+    {
+      "path": "scripts/utils/remote-ssh.js",
+      "sha256": "2994d04291a08c8d956d5f51fbb659cb79e7d33e924fb74e88391ab3ad5696f8"
+    },
+    {
+      "path": "scripts/utils/remote-test.js",
+      "sha256": "a0b9a38eb82f9162e283770848398e48c9a300d9e24bb85a6822dc99273b5f6e"
     },
     {
       "path": "scripts/utils/resolve.js",
@@ -452,7 +496,7 @@
     },
     {
       "path": "scripts/utils/wi-utils.js",
-      "sha256": "97d6958683c320e56ed9cdc6a89e669fa1f3689013ec01866ad8ac1fe146688b"
+      "sha256": "77414000fe27f9ed65249e1403f1d980f0de63c7cfbd3a9cecf9ce652c92b83c"
     },
     {
       "path": "install.js",

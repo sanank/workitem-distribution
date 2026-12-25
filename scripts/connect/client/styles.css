@@ -582,6 +582,25 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--text-size) / 14); b
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 60; background: var(--text); color: var(--surface); padding: 8px 14px; border-radius: 8px; font-size: calc(13px * var(--text-size) / 14); max-width: 80vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .global-search[hidden] ~ #refresh-btn { margin-left: auto; }
 
+/* --- Remotes --- */
+.remote-panel { border-color: var(--accent); }
+.remote-panel h2:focus { outline: none; }
+.remote-panel p { overflow-wrap: anywhere; }
+.remote-form { max-width: 640px; }
+.remote-form fieldset { margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
+.remote-form legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
+.remote-form .field { margin-bottom: 12px; }
+.remote-form > input, .remote-form fieldset > input { width: 100%; margin-bottom: 12px; }
+.remote-panel .toolbar, .remote-host .toolbar { margin: 10px 0 0; }
+.remote-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.remote-head h3 { margin: 0; }
+.remote-facts { margin: 6px 0 0; overflow-wrap: anywhere; }
+.remote-host details, .remote-panel details { margin-top: 10px; }
+.remote-host summary, .remote-panel summary { cursor: pointer; color: var(--text-2); }
+.remotes pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--code-bg); border-radius: 6px; padding: 10px 12px; margin: 8px 0; font-size: calc(12.5px * var(--text-size) / 14); }
+.remote-prints { overflow-wrap: anywhere; }
+.status.failed::before { background: var(--critical); }
+
 /* --- Planning --- */
 .plan-new input[type="text"], .plan-new textarea { width: 100%; margin-bottom: 8px; }
 .plan-new textarea { resize: vertical; }

@@ -103,7 +103,7 @@ function workitems(ctx) {
  */
 function peopleInfo(ctx, wid, people) {
   const { readLedger } = require("../../utils/ledger");
-  const viewer = (require("../../utils/identity").readIdentity() || {}).username || null;
+  const viewer = (require("../../utils/identity").currentUser() || {}).username || null;
   const n = Number(wid);
   const history = readLedger(ctx.wiRoot)
     .events.filter((e) => Number(String(e.wi).replace(/\D/g, "")) === n)

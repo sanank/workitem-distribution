@@ -18,7 +18,7 @@
 const fs = require("fs");
 const path = require("path");
 const ledger = require("../utils/ledger");
-const { readIdentity, validUsername, SET_HINT } = require("../utils/identity");
+const { currentUser, validUsername, requireNewUsername, SET_HINT } = require("../utils/identity");
 const { lookupWI, readWIStatus, appendLogRow, upsertStatusEntry } = require("../utils/wi-utils");
 
 const ADD = { assign: "assignee", "add-coworker": "co-worker", "add-reviewer": "reviewer" };
@@ -81,7 +81,7 @@ function check(action, opts, people, wi) {
  * Returns { file, wi, summary, events, upgraded, commit }.
  */
 function changePeople(wiRoot, action, opts) {
-  const me = opts.identity || readIdentity();
+  const me = opts.identity || currentUser();
   if (!me) throw new PeopleError("No username is stored, so the change cannot say who made it. " + SET_HINT);
   if (!ledger.hasLedger(wiRoot)) throw new PeopleError("This project has no ledger yet. Run workitem --init to start it (it backfills the existing WIs).");
 
@@ -103,6 +103,14 @@ function changePeople(wiRoot, action, opts) {
     ? headerPeople.map((p) => ({ user: p.user, role: p.role }))
     : ledger.readLedger(wiRoot).events.filter((e) => e.event === "created" && parseInt(String(e.wi).replace(/\D/g, ""), 10) === n && e.user).map((e) => ({ user: e.user, role: "owner" }));
   check(action, opts, before, wi);
+  const added = action === "reassign" ? opts.to : ADD[action] ? opts.user : null;
+  if (added && !ledger.hasUser(wiRoot, added)) {
+    try {
+      requireNewUsername(added);
+    } catch (e) {
+      throw new PeopleError(e.message);
+    }
+  }
 
   // v1.0.0 → v1.1.0 first (owner from the ledger)
   const up = ledger.upgradeToV110(wiRoot, file);

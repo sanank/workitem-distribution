@@ -22,6 +22,7 @@ const scratch = require("./scratch");
 const scratchPlan = require("./scratch-plan");
 const attachments = require("./attachments");
 const mentions = require("./mentions");
+const remotes = require("./remotes");
 const settings = require("../../utils/connect-settings");
 
 function routes(server) {
@@ -78,6 +79,12 @@ function routes(server) {
     if (server.lifecycle) server.lifecycle.reload(); // apply now, not at the next minute
     return lifetimeView();
   });
+
+  // --- Git hosts of this machine (they write ~/.workitem/.ssh/, and the git config of .workitems/ clones) ---
+  route("GET", /^\/api\/remotes$/, () => remotes.list());
+  route("POST", /^\/api\/remotes\/key$/, ({ body }) => remotes.key(body));
+  route("POST", /^\/api\/remotes\/setup$/, ({ body }) => remotes.setup(body));
+  route("POST", /^\/api\/remotes\/test$/, ({ body }) => remotes.test(body));
 
   // --- Scratches: the saved chats of Home and of every project (?projId= says which page is asking) ---
   route("GET", /^\/api\/scratch$/, ({ query }) => scratch.list(query.get("projId")));

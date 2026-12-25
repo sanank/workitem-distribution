@@ -85,6 +85,7 @@
 - [ ] Lint check
 - [ ] Build check
 - [ ] Sanity check
+- [ ] Architecture decisions recorded in the KB, or none made
 
 ## Logs
 
